@@ -125,3 +125,12 @@ déclarations des proches et ne permettent pas de connaître leur position.
 ## Version 0.11
 
 Après avoir choisi un proche, toucher « Voir le journal » sous le dernier signe. Les 30 derniers signes du duo sont chargés à la demande, sans stockage local supplémentaire. Chaque ligne indique qui a envoyé le signe et à quelle heure locale. Aucun trajet n’est déduit automatiquement.
+
+## Test automatique de mise à jour Android
+
+La vérification sur émulateur Android 14 utilise deux compilations du même
+code Flutter avec des numéros successifs et une clé jetable commune. Elle
+vérifie le refus d'une autre signature, puis la présence d'un fichier témoin
+privé après la mise à jour. Aucun profil réel n'est utilisé. Ce test ne
+vérifie ni la reconnexion au serveur ni les notifications. Les deux APK
+signés pour ce contrôle restent sur la machine de test.

@@ -46,7 +46,12 @@ jobs:
         run: flutter test
 
       - name: Build debug APK
-        run: flutter build apk --debug --build-number=13
+        run: |
+          current=$(sed -nE 's/^version: .*\+([0-9]+)$/\1/p' pubspec.yaml)
+          [[ "$current" =~ ^[1-9][0-9]*$ ]]
+          echo "CURRENT_BUILD=$current" >> "$GITHUB_ENV"
+          echo "NEXT_BUILD=$((current + 1))" >> "$GITHUB_ENV"
+          flutter build apk --debug --build-number="$current"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -64,7 +69,7 @@ jobs:
 
       - name: Prepare second Flutter build for upgrade test
         run: |
-          flutter build apk --debug --build-number=14
+          flutter build apk --debug --build-number="$NEXT_BUILD"
           export TESOU_SIGNING_B64="disposable:$(base64 -w0 "$RUNNER_TEMP/test.p12")"
           export TESOU_CERT_SHA256="$(keytool -exportcert -alias demo -keystore "$RUNNER_TEMP/test.p12" -storepass disposable | sha256sum | cut -d' ' -f1)"
           bash scripts/sign-android.sh build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/next.apk"

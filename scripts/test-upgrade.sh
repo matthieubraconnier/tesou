@@ -13,7 +13,7 @@ version() {
 }
 marker=$(cat /proc/sys/kernel/random/uuid)
 adb install "$RUNNER_TEMP/check.apk"
-version 13
+version "$CURRENT_BUILD"
 adb shell run-as "$pkg" mkdir -p shared_prefs
 adb shell run-as "$pkg" touch "shared_prefs/$marker"
 # The standard debug build uses another certificate.
@@ -22,8 +22,8 @@ if adb install -r build/app/outputs/flutter-apk/app-debug.apk > "$RUNNER_TEMP/re
   exit 1
 fi
 grep INSTALL_FAILED_UPDATE_INCOMPATIBLE "$RUNNER_TEMP/refusal"
-version 13
+version "$CURRENT_BUILD"
 adb install -r "$RUNNER_TEMP/next.apk"
-version 14
+version "$NEXT_BUILD"
 adb shell run-as "$pkg" ls "shared_prefs/$marker"
 echo 'Upgrade preserved private data'
