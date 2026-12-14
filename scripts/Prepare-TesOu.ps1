@@ -16,6 +16,7 @@ try {
         [Security.Cryptography.RSASignaturePadding]::Pkcs1)
     $now = [DateTimeOffset]::UtcNow
     $cert = $request.CreateSelfSigned($now.AddDays(-1), $now.AddYears(35))
+    $cert.FriendlyName = 'tesou'
     $pfx = $cert.Export([Security.Cryptography.X509Certificates.X509ContentType]::Pfx, $password)
     $hash = [Security.Cryptography.SHA256]::Create()
     $fingerprint = [BitConverter]::ToString($hash.ComputeHash($cert.RawData)).Replace('-', '').ToLowerInvariant()
@@ -28,7 +29,7 @@ try {
     if ($SelfTest) {
         $env:DEMO_PASS = $password
         try {
-            & keytool -exportcert -storetype PKCS12 -keystore (Join-Path $folder "TesOu.p12") -storepass:env DEMO_PASS -file (Join-Path $folder "demo.der")
+            & keytool -exportcert -alias tesou -storetype PKCS12 -keystore (Join-Path $folder "TesOu.p12") -storepass:env DEMO_PASS -file (Join-Path $folder "demo.der")
             if ($LASTEXITCODE -ne 0) { throw "Java import failed" }
             if ((Get-FileHash (Join-Path $folder "demo.der")).Hash -ne $fingerprint) { throw "Wrong fingerprint" }
         } finally {
