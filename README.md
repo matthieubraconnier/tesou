@@ -62,3 +62,13 @@ Les paquets firebase_core et firebase_messaging initialisent le client Android
 et gèrent les autorisations et le jeton FCM. Les ressources Android reprennent
 les identifiants publics du client Firebase. Aucun secret serveur dans l’APK.
 L’envoi du signe reste indépendant du succès de la notification.
+
+Déployer les migrations dans l’ordre et la fonction notify-here avec validation JWT.
+Le secret Supabase TESOU_FCM_SERVICE_ACCOUNT doit contenir le JSON d’un compte
+de service Google dédié à l’envoi FCM sur tesou-eaf12. Ne jamais le commettre.
+Le test SQL supabase/tests/push.sql annule ses données en fin de transaction.
+Le serveur limite les alertes à une par sens et par duo sur 30 secondes.
+Il enregistre le signe même si le service d’alerte est indisponible.
+Pour la recette, activer les notifications, mettre TesOu en arrière-plan,
+envoyer un signe depuis l’autre appareil, vérifier la notification générique,
+puis désactiver les notifications et vérifier l’absence de nouvelle alerte.
