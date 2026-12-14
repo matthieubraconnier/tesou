@@ -8,12 +8,12 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.6.1 en cours de test utilise Supabase pour créer une identité
+La version 0.7.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
 
-Le bouton « Je suis là » envoie un signe au seul duo sélectionné.
+Les boutons « Coucou », « Je suis là », « Je pars » et « Bien arrivé » envoient le signe choisi au seul duo sélectionné.
 Le serveur confirme l’enregistrement, sans garantie de lecture. Aucune
 position GPS n’est collectée. La réception nécessite d’ouvrir TesOu.
 
@@ -67,7 +67,7 @@ Déployer les migrations dans l’ordre et la fonction notify-here avec validati
 Le secret Supabase TESOU_FCM_SERVICE_ACCOUNT doit contenir le JSON d’un compte
 de service Google dédié à l’envoi FCM sur tesou-eaf12. Ne jamais le commettre.
 Le test SQL supabase/tests/push.sql annule ses données en fin de transaction.
-Le serveur limite les alertes à une par sens et par duo sur 30 secondes.
+Le serveur limite les alertes à une par type, par sens et par duo sur 30 secondes.
 Il enregistre le signe même si le service d’alerte est indisponible.
 Pour la recette, activer les notifications, mettre TesOu en arrière-plan,
 envoyer un signe depuis l’autre appareil, vérifier la notification générique,

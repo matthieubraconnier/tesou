@@ -5,6 +5,7 @@ import 'package:tesou/features/home/home_screen.dart';
 
 class FakeIdentity implements TesouIdentity {
   final sent = <String>[];
+  final signs = <Sign>[];
   Received? latest;
   bool failSend = false;
 
@@ -15,9 +16,10 @@ class FakeIdentity implements TesouIdentity {
   );
 
   @override
-  Future<void> sendHere(String peer) async {
+  Future<void> sendSign(String peer, Sign sign) async {
     if (failSend) throw StateError('Réseau');
     sent.add(peer);
+    signs.add(sign);
   }
 
   bool offline = false;
@@ -69,7 +71,7 @@ void main() {
     await tap(tester, 'Léa');
     await tap(tester, 'Je suis là');
     expect(identity.sent, ['C']);
-    expect(find.text('Signe envoyé à Léa.'), findsOneWidget);
+    expect(find.text('« Je suis là » envoyé à Léa.'), findsOneWidget);
   });
 
   testWidgets('affiche le code et associe un proche', (tester) async {
@@ -113,16 +115,30 @@ void main() {
     await tap(tester, 'Duo ABCDEF34');
     await tap(tester, 'Je suis là');
     expect(identity.sent, ['C']);
-    expect(find.text('Signe envoyé au duo ABCDEF34.'), findsOneWidget);
+    expect(find.text('« Je suis là » envoyé au duo ABCDEF34.'), findsOneWidget);
     identity.failSend = true;
     await tap(tester, 'Je suis là');
     expect(find.textContaining('Envoi non confirmé'), findsOneWidget);
-    expect(find.textContaining('Signe envoyé'), findsNothing);
+    expect(find.textContaining('« Je suis là » envoyé'), findsNothing);
   });
+
+  for (final sign in Sign.values) {
+    testWidgets('envoi et réception de ${sign.label}', (tester) async {
+      await open(tester);
+      await tap(tester, 'Duo ABCDEF12');
+      await tap(tester, sign.label);
+      expect(identity.sent, ['B']);
+      expect(identity.signs, [sign]);
+      identity.latest = (peer: 'B', sign: Sign.decode(sign.wire), sent: DateTime(2026, 12, 14));
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump();
+      expect(find.textContaining('Duo ABCDEF12 • « ${sign.label} »'), findsOneWidget);
+    });
+  }
 
   testWidgets('un signe entrant apparaît au rafraîchissement', (tester) async {
     await open(tester);
-    identity.latest = (peer: 'B', sent: DateTime(2026, 12, 14, 9, 5));
+    identity.latest = (peer: 'B', sign: Sign.here, sent: DateTime(2026, 12, 14, 9, 5));
     await tester.pump(const Duration(seconds: 10));
     await tester.pump();
     expect(find.textContaining('Duo ABCDEF12 • « Je suis là »'), findsOneWidget);

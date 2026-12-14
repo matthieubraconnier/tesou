@@ -6,8 +6,23 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:tesou/features/home/notifications.dart';
 
+enum Sign {
+  hello('hello', 'Coucou', Icons.waving_hand_rounded, Color(0xFFFFCF68)),
+  here('here', 'Je suis là', Icons.favorite_rounded, Color(0xFFFFA89F)),
+  leaving('leaving', 'Je pars', Icons.directions_walk_rounded, Color(0xFFA8D9FF)),
+  arrived('arrived', 'Bien arrivé', Icons.home_rounded, Color(0xFF96E4C8));
+
+  const Sign(this.wire, this.label, this.icon, this.tint);
+  final String wire;
+  final String label;
+  final IconData icon;
+  final Color tint;
+
+  static Sign decode(String value) => values.firstWhere((s) => s.wire == value);
+}
+
 typedef Contact = ({String id, String peer});
-typedef Received = ({String peer, DateTime sent});
+typedef Received = ({String peer, DateTime sent, Sign sign});
 typedef Inbox = ({List<Contact> contacts, Received? latest});
 
 class TesouIdentity {
@@ -44,23 +59,24 @@ class TesouIdentity {
         (id: row['id'] as String,
          peer: (row['user_a'] == me ? row['user_b'] : row['user_a']) as String),
     ];
-    final row = await _db.from('signals').select('sender_id,sent_at')
-        .eq('recipient_id', me).eq('type', 'here')
+    final row = await _db.from('signals').select('sender_id,sent_at,type')
+        .eq('recipient_id', me).inFilter('type', Sign.values.map((s) => s.wire).toList())
         .order('sent_at', ascending: false).limit(1).maybeSingle();
     return (
       contacts: contacts,
       latest: row == null ? null : (
+        sign: Sign.decode(row['type'] as String),
         peer: row['sender_id'] as String,
         sent: DateTime.parse(row['sent_at'] as String).toLocal(),
       ),
     );
   }
 
-  Future<void> sendHere(String peer) async {
+  Future<void> sendSign(String peer, Sign sign) async {
     final signal = await _db.from('signals').insert({
       'sender_id': _db.auth.currentUser!.id,
       'recipient_id': peer,
-      'type': 'here',
+      'type': sign.wire,
     }).select('id').single();
     unawaited(notifyHere(_db, signal['id'] as String));
   }
@@ -249,7 +265,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _markHere() async {
+  Future<void> _send(Sign sign) async {
     final contact = _contacts.where((c) => c.id == _selected).firstOrNull;
     if (contact == null || _sending || _offline) return;
     setState(() {
@@ -257,11 +273,11 @@ class _HomeScreenState extends State<HomeScreen> {
       _result = null;
     });
     try {
-      await _identity.sendHere(contact.peer).timeout(const Duration(seconds: 15));
+      await _identity.sendSign(contact.peer, sign).timeout(const Duration(seconds: 15));
       if (!mounted) return;
       setState(() => _result = _names.containsKey(contact.id)
-          ? 'Signe envoyé à ${_name(contact)}.'
-          : 'Signe envoyé au duo ${_ref(contact)}.');
+          ? '« ${sign.label} » envoyé à ${_name(contact)}.'
+          : '« ${sign.label} » envoyé au duo ${_ref(contact)}.');
     } catch (_) {
       if (mounted) setState(() => _result = 'Envoi non confirmé. Vérifie ta connexion.');
     } finally {
@@ -276,7 +292,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final date = message.sent;
     String two(int value) => value.toString().padLeft(2, '0');
     final source = from == null ? 'Ancien duo' : _name(from);
-    return '$source • « Je suis là » le ${two(date.day)}/${two(date.month)}/'
+    return '$source • « ${message.sign.label} » le ${two(date.day)}/${two(date.month)}/'
         '${date.year} à ${two(date.hour)} h ${two(date.minute)}';
   }
 
@@ -338,22 +354,63 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ]),
                     const SizedBox(height: 8),
-                    FilledButton.icon(
-                      onPressed: _selected == null || _sending || _offline ? null : _markHere,
-                      icon: const Icon(Icons.favorite_rounded),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 56),
-                        backgroundColor: const Color(0xFFB82235),
-                        foregroundColor: Colors.white,
-                      ),
-                      label: Text(_sending ? 'Envoi…' : 'Je suis là'),
-                    ),
-                    if (_result != null) Text(_result!, textAlign: TextAlign.center),
+                    LayoutBuilder(builder: (context, box) {
+                      final large = MediaQuery.textScalerOf(context).scale(16) > 21;
+                      final width = large || box.maxWidth < 300
+                          ? box.maxWidth : (box.maxWidth - 12) / 2;
+                      return Wrap(spacing: 12, runSpacing: 12, children: [
+                        for (final sign in Sign.values)
+                          SizedBox(
+                            width: width,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: sign.tint,
+                                disabledBackgroundColor: sign.tint.withValues(alpha: 0.32),
+                                disabledForegroundColor: const Color(0xFF655E60),
+                                foregroundColor: const Color(0xFF29252A),
+                                minimumSize: const Size(0, 94),
+                                padding: const EdgeInsets.all(10),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                  side: const BorderSide(color: Color(0xFF29252A), width: 2),
+                                ),
+                              ),
+                              onPressed: _selected == null || _sending || _offline
+                                  ? null : () => _send(sign),
+                              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                Icon(sign.icon, size: 30),
+                                const SizedBox(height: 5),
+                                Text(sign.label, textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                              ]),
+                            ),
+                          ),
+                      ]);
+                    }),
+                    if (_sending) const LinearProgressIndicator(),
+                    if (_result != null)
+                      Semantics(liveRegion: true, child: Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(_result!, textAlign: TextAlign.center),
+                      )),
                   ],
                   const SizedBox(height: 16),
-                  Text('Dernier signe reçu', style: theme.textTheme.titleMedium),
-                  Semantics(liveRegion: true, child: Text(_received)),
-                  const Text('Actualisation toutes les 10 secondes quand TesOu est ouvert.'),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF29252A),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('Dernier signe reçu', style: TextStyle(
+                          color: Color(0xFFFFCF68), fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 6),
+                        Semantics(liveRegion: true, child: Text(_received,
+                          style: const TextStyle(color: Colors.white, fontSize: 16))),
+                      ]),
+                    ),
+                  ),
                   const SizedBox(height: 20),
                 ],
                 Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
