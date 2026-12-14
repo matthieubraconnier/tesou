@@ -419,20 +419,87 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  String get _received {
+  Widget _lastSign() {
     final recipient = _recipient;
     final message = recipient == null
         ? _latest.values.fold<Received?>(null, (best, next) =>
             best == null || next.sent.isAfter(best.sent) ? next : best)
         : _latest[recipient.peer];
-    if (message == null) return 'Aucun signe reçu pour le moment.';
-    final from = _contacts.where((c) => c.peer == message.peer).firstOrNull;
-    final date = message.sent;
+    final from = recipient ?? _contacts.where((c) => c.peer == message?.peer).firstOrNull;
+    final date = message?.sent;
     String two(int value) => value.toString().padLeft(2, '0');
-    final source = from == null ? 'Ancien duo' : _name(from);
-    return '$source • « ${message.sign.label} » le ${two(date.day)}/${two(date.month)}/'
-        '${date.year} à ${two(date.hour)} h ${two(date.minute)}';
+    final today = DateTime.now();
+    String stamp(DateTime day) {
+      final label = DateUtils.isSameDay(today, day) ? 'Aujourd’hui'
+          : '${two(day.day)}/${two(day.month)}/${day.year}';
+      return '$label à ${two(day.hour)} h ${two(day.minute)}';
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+      decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(20)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(from == null ? 'Dernier signe reçu' : 'Dernier signe de ${_name(from)}',
+          style: const TextStyle(color: Color(0xFFFFCF68), fontSize: 17, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 6),
+        Semantics(liveRegion: true, child: message == null || date == null
+            ? const Text('Aucun signe reçu pour le moment.', style: TextStyle(color: Colors.white))
+            : Row(children: [
+                Icon(message.sign.icon, size: 38, color: message.sign.tint),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(message.sign.label, key: const ValueKey('received-sign'),
+                    style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+                  Text(stamp(date), style: const TextStyle(color: Colors.white, fontSize: 15)),
+                ])),
+              ])),
+        if (recipient != null) ...[
+          const Divider(color: Colors.white38, height: 16),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: Colors.white, padding: EdgeInsets.zero),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => _Journal(
+                name: _name(recipient),
+                load: () => _identity.journal(recipient.peer),
+              ),
+            )),
+            child: const Row(children: [
+              Icon(Icons.history_rounded),
+              SizedBox(width: 10),
+              Expanded(child: Text('Voir le journal', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+              Icon(Icons.chevron_right_rounded),
+            ]),
+          ),
+        ],
+      ]),
+    );
   }
+
+  static const _ink = Color(0xFF3B1D33);
+
+  Widget _chip(Contact contact) {
+    final selected = _selected == contact.id;
+    final name = _names[contact.id];
+    const colors = [Color(0xFFEACAF8), Color(0xFFFFE3A4), Color(0xFFF9CBEA)];
+    return ChoiceChip(
+      avatar: name == null ? null : CircleAvatar(
+        backgroundColor: colors[_contacts.indexOf(contact) % colors.length],
+        child: Text(name.characters.first.toUpperCase(), style: const TextStyle(color: _ink, fontWeight: FontWeight.w900)),
+      ),
+      shape: const StadiumBorder(side: BorderSide(color: _ink, width: 1.5)),
+      side: const BorderSide(color: _ink, width: 1.5),
+      selectedColor: _ink,
+      showCheckmark: false,
+      labelPadding: const EdgeInsets.symmetric(horizontal: 5),
+      label: Row(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(child: Text(_name(contact), overflow: TextOverflow.ellipsis)),
+        if (selected) const Icon(Icons.check_rounded, color: Colors.white, size: 17),
+      ]),
+      labelStyle: TextStyle(color: selected ? Colors.white : _ink, fontWeight: FontWeight.w800),
+      selected: selected,
+      onSelected: _sending ? null : (value) => _choose(value ? contact : null),
+    );
+  }
+
 
   Widget _trips(Contact contact) {
     final sent = _outgoing[contact.peer];
@@ -473,6 +540,9 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
+        backgroundColor: const Color(0xFFFFEAE9),
+        indicatorColor: const Color(0xFFFFD1D1),
+        height: 72,
         onDestinationSelected: (index) {
           if (!_sending && !_connecting && index != _tab) _navigate(index);
         },
@@ -525,21 +595,19 @@ class _HomeScreenState extends State<HomeScreen> {
                     )
                   else ...[
                     Text('Mes proches', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)),
-                    const Text('Choisis qui recevra ton signe.'),
-                    Wrap(spacing: 8, runSpacing: 4, children: [
-                      for (final contact in _contacts)
-                        ChoiceChip(
-                          label: Text(_name(contact), overflow: TextOverflow.ellipsis),
-                          selected: _selected == contact.id,
-                          onSelected: _sending ? null : (selected) => _choose(selected ? contact : null),
-                        ),
+                    Wrap(spacing: 6, runSpacing: 4, children: [
+                      for (final contact in _contacts) _chip(contact),
                     ]),
+                    const SizedBox(height: 10),
                     if (_recipient case final contact?)
-                      if (!_offline) _trips(contact),
-                    const SizedBox(height: 8),
+                      Text('Un signe pour ${_name(contact)}', style: const TextStyle(
+                        color: _ink, fontSize: 21, fontWeight: FontWeight.w900))
+                    else
+                      const Text('Choisis qui recevra ton signe.'),
+                    const SizedBox(height: 10),
                     LayoutBuilder(builder: (context, box) {
                       final large = MediaQuery.textScalerOf(context).scale(16) > 21;
-                      final width = large || box.maxWidth < 300
+                      final width = large || box.maxWidth < 270
                           ? box.maxWidth : (box.maxWidth - 12) / 2;
                       return Wrap(spacing: 12, runSpacing: 12, children: [
                         for (final sign in Sign.values)
@@ -547,11 +615,11 @@ class _HomeScreenState extends State<HomeScreen> {
                             width: width,
                             child: FilledButton(
                               style: FilledButton.styleFrom(
-                                backgroundColor: sign.tint,
+                                backgroundColor: const Color(0xFFFFF9F2),
                                 disabledBackgroundColor: sign.tint.withValues(alpha: 0.32),
                                 disabledForegroundColor: const Color(0xFF655E60),
                                 foregroundColor: const Color(0xFF29252A),
-                                minimumSize: const Size(0, 94),
+                                minimumSize: const Size(0, 92),
                                 padding: const EdgeInsets.all(10),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(20),
@@ -561,10 +629,14 @@ class _HomeScreenState extends State<HomeScreen> {
                               onPressed: _selected == null || _sending || _offline
                                   ? null : () => _send(sign),
                               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                                Icon(sign.icon, size: 30),
+                                Stack(children: [
+                                  Icon(sign.icon, size: 40, color: _ink),
+                                  Positioned(left: 0, top: -1, child: Icon(sign.icon, size: 37,
+                                    color: _recipient == null || _offline ? Colors.grey : sign.tint)),
+                                ]),
                                 const SizedBox(height: 5),
                                 Text(sign.label, textAlign: TextAlign.center,
-                                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                                  style: const TextStyle(fontSize: 17, color: _ink, fontWeight: FontWeight.w900)),
                               ]),
                             ),
                           ),
@@ -578,35 +650,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       )),
                   ],
                   const SizedBox(height: 16),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF29252A),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(_recipient == null ? 'Dernier signe reçu' : 'Dernier signe de ${_name(_recipient!)}', style: const TextStyle(
-                          color: Color(0xFFFFCF68), fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 6),
-                        Semantics(liveRegion: true, child: Text(_received,
-                          style: const TextStyle(color: Colors.white, fontSize: 16))),
-                      ]),
-                    ),
-                  ),
+                  _lastSign(),
                   if (_recipient case final contact?)
-                    TextButton.icon(
-                      icon: const Icon(Icons.history_rounded),
-                      label: const Text('Voir le journal'),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => _Journal(
-                            name: _name(contact),
-                            load: () => _identity.journal(contact.peer),
-                          ),
-                        ),
-                      ),
-                    ),
+                    if (!_offline) _trips(contact),
                   const SizedBox(height: 20),
                 ],
                 if (_loading || (!_hasInbox && !_offline && _error == null)) const LinearProgressIndicator()

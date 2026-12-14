@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.14.0 en cours de test utilise Supabase pour créer une identité
+La version 0.15.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -160,3 +160,7 @@ En cas de réponse perdue après restauration, TesOu relit le code de partage du
 ## Version 0.14
 
 Chaque signe porte un identifiant unique. Après une réponse réseau perdue, TesOu recherche ce signe dans le duo sans refaire l’envoi. En cas de doute, consulter le journal avant de renvoyer le signe.
+
+## Version 0.15
+
+Accueil avec initiales locales et destinataire explicite, journal intégré au dernier signe. Les trajets restent accessibles en dessous. La capture de démonstration utilise un point d’entrée séparé et trois profils fictifs.

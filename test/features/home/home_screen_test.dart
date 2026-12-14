@@ -262,7 +262,7 @@ void main() {
     await tap(tester, 'Proches');
     await tap(tester, 'Duo ABCDEF12');
     expect(identity.sent, isEmpty);
-    expect(find.textContaining('« Coucou »'), findsNothing);
+    expect(find.byKey(const ValueKey('received-sign')), findsNothing);
     expect(find.text('Aucun signe reçu pour le moment.'), findsOneWidget);
     await tap(tester, 'Je suis là');
     expect(identity.sent, ['B']);
@@ -303,7 +303,8 @@ void main() {
       identity.latest = (peer: 'B', sign: Sign.decode(sign.wire), sent: DateTime(2026, 12, 14));
       await tester.pump(const Duration(seconds: 10));
       await tester.pump();
-      expect(find.textContaining('Duo ABCDEF12 • « ${sign.label} »'), findsOneWidget);
+      expect(find.text('Dernier signe de Duo ABCDEF12'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('received-sign'))).data, sign.label);
     });
   }
 
@@ -312,7 +313,8 @@ void main() {
     identity.latest = (peer: 'B', sign: Sign.here, sent: DateTime(2026, 12, 14, 9, 5));
     await tester.pump(const Duration(seconds: 10));
     await tester.pump();
-    expect(find.textContaining('Duo ABCDEF12 • « Je suis là »'), findsOneWidget);
+    expect(find.text('Dernier signe de Duo ABCDEF12'), findsOneWidget);
+    expect(find.text('Je suis là'), findsNWidgets(2));
     expect(find.textContaining('09 h 05'), findsOneWidget);
   });
 }

@@ -27,3 +27,12 @@ adb install -r "$RUNNER_TEMP/next.apk"
 version "$NEXT_BUILD"
 adb shell run-as "$pkg" ls "shared_prefs/$marker"
 echo 'Upgrade preserved private data'
+# Only after testing real builds, install a separate demo without Supabase.
+adb shell wm size 824x1784
+adb shell wm density 320
+adb shell wm dismiss-keyguard
+adb install -r "$RUNNER_TEMP/preview.apk"
+adb shell am start -W -n "$pkg/.MainActivity"
+sleep 14
+adb shell pidof "$pkg"
+adb exec-out screencap -p > "$RUNNER_TEMP/accueil.png"

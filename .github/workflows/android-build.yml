@@ -73,6 +73,8 @@ jobs:
           export TESOU_SIGNING_B64="disposable:$(base64 -w0 "$RUNNER_TEMP/test.p12")"
           export TESOU_CERT_SHA256="$(keytool -exportcert -alias demo -keystore "$RUNNER_TEMP/test.p12" -storepass disposable | sha256sum | cut -d' ' -f1)"
           bash scripts/sign-android.sh build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/next.apk"
+          flutter build apk --debug --target=tool/preview.dart --build-number="$((NEXT_BUILD + 1))"
+          bash scripts/sign-android.sh build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/preview.apk"
       - name: Enable emulator acceleration
         run: sudo chmod 666 /dev/kvm
       - name: Test Android upgrade without uninstalling
@@ -84,6 +86,11 @@ jobs:
           target: default
           disable-animations: true
           script: bash scripts/test-upgrade.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TesOu-accueil
+          path: ${{ runner.temp }}/accueil.png
+          if-no-files-found: error
 
   signing-check:
     runs-on: ubuntu-latest
