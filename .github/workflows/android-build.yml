@@ -143,3 +143,46 @@ jobs:
             scripts/Prepare-TesOu.ps1
             scripts/LIRE-MOI.txt
           if-no-files-found: error
+
+  release-smoke:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build and sign two release APKs with one temporary key
+        run: |
+          git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+          flutter create --platforms=android --org fr.tesou .
+          rm -f test/widget_test.dart
+          flutter pub get
+          keytool -genkeypair -keystore "$RUNNER_TEMP/demo.p12" -storetype PKCS12 -keyalg RSA -dname CN=Disposable -alias demo -storepass disposable -validity 365
+          export TESOU_SIGNING_B64="disposable:$(base64 -w0 "$RUNNER_TEMP/demo.p12")"
+          export TESOU_CERT_SHA256="$(keytool -exportcert -alias demo -keystore "$RUNNER_TEMP/demo.p12" -storepass disposable | sha256sum | cut -d' ' -f1)"
+          for n in 1001 1002; do
+            flutter build apk --release --build-number="$n"
+            bash scripts/sign-android.sh build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/release-$n.apk"
+          done
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: bash scripts/test-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TesOu-offline-screens
+          path: ${{ runner.temp }}/tesou-*.png
+          if-no-files-found: error
+          retention-days: 7
