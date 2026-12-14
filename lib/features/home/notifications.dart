@@ -108,6 +108,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
       if (desired == null) return;
       _error = null;
       await _renewal?.cancel();
+      _renewal = null;
       if (desired) {
         await _device.initialize();
         if (await _device.allowed(choice == true)) {

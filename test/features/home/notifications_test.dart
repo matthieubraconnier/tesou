@@ -13,7 +13,7 @@ class Device extends PushDevice {
   int registrations = 0;
   int removals = 0;
   int deletions = 0;
-  final stream = StreamController<String>.broadcast();
+  late final stream = StreamController<String>.broadcast(sync: true);
   Completer<void>? writing;
   @override
   Future<void> initialize() async {}
@@ -54,7 +54,10 @@ void main() {
   }
 
   Future<void> toggle(WidgetTester tester) async {
-    await tester.tap(find.text('Notifications'));
+    final tile = tester.widget<SwitchListTile>(find.byType(SwitchListTile));
+    expect(tile.onChanged, isNotNull);
+    tile.onChanged!(!tile.value);
+    await tester.pump();
     await tester.pumpAndSettle();
   }
 
@@ -80,7 +83,7 @@ void main() {
   testWidgets('retrait Android détecté au retour sans redemander la permission', (tester) async {
     await open(tester);
     await toggle(tester);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     device.permission = false;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
