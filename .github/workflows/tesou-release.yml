@@ -1,0 +1,36 @@
+name: TesOu Android signed
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      - name: Build and test
+        run: |
+          git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+          flutter create --platforms=android --org fr.tesou .
+          rm -f test/widget_test.dart
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build apk --release --build-number="$((1000 + GITHUB_RUN_NUMBER))"
+      - name: Sign and verify
+        env:
+          TESOU_SIGNING_B64: ${{ secrets.TESOU_SIGNING_B64 }}
+          TESOU_CERT_SHA256: ${{ vars.TESOU_CERT_SHA256 }}
+        run: bash scripts/sign-android.sh build/app/outputs/flutter-apk/app-release.apk TesOu.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TesOu-signed
+          path: TesOu.apk
+          if-no-files-found: error
