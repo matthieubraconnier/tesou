@@ -46,7 +46,7 @@ jobs:
         run: flutter test
 
       - name: Build debug APK
-        run: flutter build apk --debug
+        run: flutter build apk --debug --build-number=13
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -61,6 +61,24 @@ jobs:
           export TESOU_SIGNING_B64="disposable:$(base64 -w0 "$RUNNER_TEMP/test.p12")"
           export TESOU_CERT_SHA256="$(keytool -exportcert -alias demo -keystore "$RUNNER_TEMP/test.p12" -storepass disposable | sha256sum | cut -d' ' -f1)"
           bash scripts/sign-android.sh build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/check.apk"
+
+      - name: Prepare second Flutter build for upgrade test
+        run: |
+          flutter build apk --debug --build-number=14
+          export TESOU_SIGNING_B64="disposable:$(base64 -w0 "$RUNNER_TEMP/test.p12")"
+          export TESOU_CERT_SHA256="$(keytool -exportcert -alias demo -keystore "$RUNNER_TEMP/test.p12" -storepass disposable | sha256sum | cut -d' ' -f1)"
+          bash scripts/sign-android.sh build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/next.apk"
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Test Android upgrade without uninstalling
+        timeout-minutes: 12
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: bash scripts/test-upgrade.sh
 
   signing-check:
     runs-on: ubuntu-latest
