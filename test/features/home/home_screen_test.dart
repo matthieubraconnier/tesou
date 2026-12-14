@@ -11,15 +11,19 @@ class FakeIdentity implements TesouIdentity {
 
   final incoming = <String, Received>{};
   bool failSend = false;
+  bool failInbox = false;
 
   @override
-  Future<Inbox> refresh() async => (
+  Future<Inbox> refresh() async {
+    if (failInbox) throw StateError('réseau');
+    return (
     code: null,
     contacts: [(id: 'abcdef12', peer: 'B'), (id: 'abcdef34', peer: 'C')],
     latest: {if (latest != null) latest!.peer: latest!},
     incoming: Map.of(incoming),
     outgoing: Map.of(trips),
-  );
+    );
+  }
 
   @override
   Future<void> sendSign(String peer, Sign sign) async {
@@ -145,6 +149,34 @@ void main() {
     await tap(tester, 'Associer ce proche');
     expect(find.text('INCONNU'), findsOneWidget);
     expect(find.textContaining('Code introuvable'), findsOneWidget);
+  });
+
+  testWidgets('une panne de chargement ne présente pas un profil vide', (tester) async {
+    identity.failInbox = true;
+    await open(tester);
+    expect(find.textContaining('Impossible de charger tes proches'), findsOneWidget);
+    expect(find.text('Ajouter mon premier proche'), findsNothing);
+    expect(find.text('Aucun signe reçu pour le moment.'), findsNothing);
+    await tap(tester, 'Proches');
+    expect(find.text('Associer ce proche'), findsNothing);
+    identity.failInbox = false;
+    await tap(tester, 'Réessayer');
+    expect(find.text('Duo ABCDEF12'), findsOneWidget);
+  });
+
+  testWidgets('coupure en cours de session puis reprise sans perdre le duo', (tester) async {
+    await open(tester);
+    await tap(tester, 'Duo ABCDEF12');
+    identity.failInbox = true;
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Connexion interrompue'), findsOneWidget);
+    await tap(tester, 'Je pars');
+    expect(identity.sent, isEmpty);
+    identity.failInbox = false;
+    await tap(tester, 'Réessayer');
+    await tap(tester, 'Je pars');
+    expect(identity.sent, ['B']);
   });
 
   testWidgets('hors ligne, réessayer restaure l’accueil', (tester) async {

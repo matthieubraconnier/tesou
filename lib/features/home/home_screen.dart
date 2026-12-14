@@ -36,11 +36,15 @@ typedef Inbox = ({
 class TesouIdentity {
   SupabaseClient get _db => Supabase.instance.client;
 
+  Future<AuthResponse>? _signIn;
+
   Future<String> loadCode() async {
     if (_db.auth.currentUser == null) {
-      await _db.auth.signInAnonymously(
+      // A retry after a timeout must not create another anonymous session.
+      _signIn ??= _db.auth.signInAnonymously(
         data: const {'display_name': 'Utilisateur TesOu'},
-      );
+      ).whenComplete(() { _signIn = null; });
+      await _signIn;
     }
     final user = _db.auth.currentUser;
     if (user == null) throw StateError('Identité indisponible');
@@ -144,6 +148,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Contact? get _recipient => _contacts.where((c) => c.id == _selected).firstOrNull;
   bool _busy = false;
   bool _offline = false;
+  bool _hasInbox = false;
   bool _sending = false;
   String? _result;
   String? _selected;
@@ -240,6 +245,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _result = null;
           _pairingCode = inbox.code;
         }
+        _hasInbox = true;
         _offline = false;
         _contacts = inbox.contacts;
         _latest = inbox.latest;
@@ -290,7 +296,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _loading = true;
         _error = null;
       });
-      final code = await _identity.loadCode();
+      final code = await _identity.loadCode().timeout(const Duration(seconds: 15));
       if (!mounted) return;
       setState(() {
         _pairingCode = code;
@@ -329,11 +335,17 @@ class _HomeScreenState extends State<HomeScreen> {
     if (code.isEmpty || _connecting) return;
     setState(() => _connecting = true);
     try {
-      await _identity.connect(code);
+      await _identity.connect(code).timeout(const Duration(seconds: 15));
       if (!mounted) return;
       _codeController.clear();
       _refresh();
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Proche associé avec succès.')));
+    } on TimeoutException {
+      if (!mounted) return;
+      unawaited(_refresh());
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Association non confirmée. Vérifie tes proches avant de réessayer.'),
+      ));
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Code introuvable ou association impossible.')));
@@ -487,9 +499,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (_tab != 0)
                   Text(_tab == 1 ? 'Mes proches' : 'Mes réglages',
                     style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
-                if (_tab == 0 && _pairingCode != null) ...[
-                  if (_offline)
-                    const Text('Connexion interrompue. Affichage du dernier état connu.'),
+                if (!_loading && _error == null && _offline) ...[
+                  Text(_hasInbox
+                      ? 'Connexion interrompue. Affichage du dernier état connu.'
+                      : 'Impossible de charger tes proches pour le moment.'),
+                  TextButton(onPressed: _refresh, child: const Text('Réessayer')),
+                ],
+                if (_tab == 0 && _pairingCode != null && _hasInbox) ...[
                   if (_contacts.isEmpty)
                     FilledButton.icon(
                       onPressed: () => _navigate(1),
@@ -582,11 +598,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   const SizedBox(height: 20),
                 ],
-                if (_loading) const LinearProgressIndicator()
+                if (_loading || (!_hasInbox && !_offline && _error == null)) const LinearProgressIndicator()
                 else if (_error != null) ...[
                   Text(_error!),
                   TextButton(onPressed: _prepareIdentity, child: const Text('Réessayer')),
-                ] else if (_tab == 1) ...[
+                ] else if (_tab == 1 && _hasInbox) ...[
                   for (final contact in _contacts)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -621,7 +637,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 if (_tab == 2 && _pairingCode != null)
                   TextButton.icon(
-                    onPressed: _connecting || _sending ? null : _recovery,
+                    onPressed: _connecting || _sending || !_hasInbox || _offline ? null : _recovery,
                     icon: const Icon(Icons.key_rounded),
                     label: const Text('Code de secours'),
                   ),
