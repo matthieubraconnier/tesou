@@ -81,7 +81,7 @@ La première installation durable nécessite une transition depuis le debug.
 Une clé de signature ne restaure aucune session perdue.
 
 1. Sur un PC Windows de confiance avec .NET Framework 4.8, désactiver la
-   synchronisation et l’historique du presse-papiers. Exécuter une seule fois
+   synchronisation et l’historique du presse-papiers. Exécuter sur ce PC
    le script local scripts/Prepare-TesOu.ps1 après relecture.
 2. Sauvegarder TesOu.p12 hors du PC dans un emplacement chiffré et son mot de
    passe séparément. La copie DPAPI est liée au profil Windows.
@@ -134,3 +134,12 @@ vérifie le refus d'une autre signature, puis la présence d'un fichier témoin
 privé après la mise à jour. Aucun profil réel n'est utilisé. Ce test ne
 vérifie ni la reconnexion au serveur ni les notifications. Les deux APK
 signés pour ce contrôle restent sur la machine de test.
+
+### Reprendre la préparation de la signature sous Windows
+
+Avec le même compte Windows, relancer le script reprend la clé existante.
+En cas de fichier manquant ou illisible, conserver le dossier et arrêter la
+procédure. Le script demande le chemin complet de la copie de TesOu.p12
+sur un support externe chiffré. Il compare le contenu des fichiers mais ne
+peut pas garantir que le support est distinct ou chiffré. Conserver le mot
+de passe séparément. Ne transmettre ni le fichier ni le secret par messagerie.

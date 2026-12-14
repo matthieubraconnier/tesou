@@ -1,34 +1,64 @@
-# Windows PowerShell 5.1. No network access. Run once on a trusted PC.
+# Windows PowerShell 5.1. No network access. Run on a trusted PC.
 param([switch]$SelfTest)
 $ErrorActionPreference = 'Stop'
 $folder = Join-Path $env:LOCALAPPDATA 'TesOu-Signature'
 if ($SelfTest) { $folder = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString()) }
-if (Test-Path $folder) { throw "Dossier deja present. Ne remplacez pas la cle : $folder" }
-$random = [byte[]]::new(32)
-$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-$rng.GetBytes($random)
-$rng.Dispose()
-$password = [Convert]::ToBase64String($random)
-$rsa = [Security.Cryptography.RSACng]::new(3072)
+function Test-TesOuBackup([string]$Source, [string]$Copy) {
+    $file = Get-Item -LiteralPath $Copy -ErrorAction Stop
+    if ($file.FullName -eq $Source -or $file.PSIsContainer) { return $false }
+    return (Get-FileHash -LiteralPath $Source).Hash -eq (Get-FileHash -LiteralPath $file.FullName).Hash
+}
+
+$rsa = $null
+$cert = $null
+$keyPath = Join-Path $folder 'TesOu.p12'
 try {
-    $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new(
+    if (Test-Path -LiteralPath $folder) {
+        Write-Host "Reprise de la cle existante. Aucune nouvelle cle ne sera creee."
+    } else {
+        $random = [byte[]]::new(32)
+        $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+        $rng.GetBytes($random)
+        $rng.Dispose()
+        $password = [Convert]::ToBase64String($random)
+        $rsa = [Security.Cryptography.RSACng]::new(3072)
+        $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new(
         'CN=TesOu Android', $rsa, [Security.Cryptography.HashAlgorithmName]::SHA256,
         [Security.Cryptography.RSASignaturePadding]::Pkcs1)
-    $now = [DateTimeOffset]::UtcNow
-    $cert = $request.CreateSelfSigned($now.AddDays(-1), $now.AddYears(35))
-    $cert.FriendlyName = 'tesou'
-    $pfx = $cert.Export([Security.Cryptography.X509Certificates.X509ContentType]::Pfx, $password)
-    $hash = [Security.Cryptography.SHA256]::Create()
-    $fingerprint = [BitConverter]::ToString($hash.ComputeHash($cert.RawData)).Replace('-', '').ToLowerInvariant()
-    $hash.Dispose()
-    New-Item -ItemType Directory -Path $folder | Out-Null
-    [IO.File]::WriteAllBytes((Join-Path $folder 'TesOu.p12'), $pfx)
-    Set-Content -Path (Join-Path $folder 'empreinte.txt') -Value $fingerprint -Encoding Ascii
-    $secure = ConvertTo-SecureString $password -AsPlainText -Force
-    $secure | ConvertFrom-SecureString | Set-Content -Path (Join-Path $folder 'mot-de-passe.dpapi')
+        $now = [DateTimeOffset]::UtcNow
+        $cert = $request.CreateSelfSigned($now.AddDays(-1), $now.AddYears(35))
+        $cert.FriendlyName = 'tesou'
+        $pfx = $cert.Export([Security.Cryptography.X509Certificates.X509ContentType]::Pfx, $password)
+        $hash = [Security.Cryptography.SHA256]::Create()
+        $fingerprint = [BitConverter]::ToString($hash.ComputeHash($cert.RawData)).Replace('-', '').ToLowerInvariant()
+        $hash.Dispose()
+        New-Item -ItemType Directory -Path $folder | Out-Null
+        [IO.File]::WriteAllBytes((Join-Path $folder 'TesOu.p12'), $pfx)
+        Set-Content -Path (Join-Path $folder 'empreinte.txt') -Value $fingerprint -Encoding Ascii
+        $secure = ConvertTo-SecureString $password -AsPlainText -Force
+        $secure | ConvertFrom-SecureString | Set-Content -Path (Join-Path $folder 'mot-de-passe.dpapi')
+    }
+    # Reopen the saved files even on first use, including in the disposable test.
+    $pfx = [IO.File]::ReadAllBytes($keyPath)
+    $fingerprint = (Get-Content -Raw -LiteralPath (Join-Path $folder 'empreinte.txt')).Trim()
+    $saved = Get-Content -LiteralPath (Join-Path $folder 'mot-de-passe.dpapi') | ConvertTo-SecureString
+    $password = [Net.NetworkCredential]::new('', $saved).Password
+    $check = [Security.Cryptography.X509Certificates.X509Certificate2]::new(
+        $pfx, $password, [Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $actual = [BitConverter]::ToString($sha.ComputeHash($check.RawData)).Replace('-', '')
+        if (!$check.HasPrivateKey -or $actual -ne $fingerprint) { throw 'Cle ou empreinte incorrecte. Arret.' }
+    } finally { $check.Dispose(); $sha.Dispose() }
     if ($SelfTest) {
         $env:DEMO_PASS = $password
         try {
+            $copy = Join-Path $folder 'backup.p12'
+            Copy-Item -LiteralPath $keyPath -Destination $copy
+            if (!(Test-TesOuBackup $keyPath $copy)) { throw 'Valid backup rejected' }
+            if (Test-TesOuBackup $keyPath $keyPath) { throw 'Original accepted as backup' }
+            [IO.File]::WriteAllBytes($copy, [byte[]]@(1,2))
+            if (Test-TesOuBackup $keyPath $copy) { throw 'Damaged backup accepted' }
             @'
 import java.io.*;
 import java.nio.file.*;
@@ -54,6 +84,10 @@ class Check {
     }
     Write-Host "Empreinte publique TESOU_CERT_SHA256 = $fingerprint"
     Write-Host "Cle privee dans $folder. Conservez une copie chiffree du .p12 et le mot de passe dans votre gestionnaire."
+    Write-Host "Copiez TesOu.p12 sur un support chiffre externe. Ne partagez jamais ce fichier."
+    $backup = (Read-Host 'Collez le chemin complet de la copie de TesOu.p12').Trim().Trim('"')
+    if (!(Test-TesOuBackup $keyPath $backup)) { throw 'Copie non valide. Verifiez la sauvegarde et relancez le script.' }
+    Write-Host 'Copie verifiee. Desactivez historique et synchronisation du presse-papiers.'
     Read-Host 'Entree pour copier le mot de passe dans le presse-papiers' | Out-Null
     try {
         Set-Clipboard -Value $password
@@ -62,7 +96,7 @@ class Check {
         Read-Host 'Collez dans le secret GitHub uniquement. Entree pour vider le presse-papiers' | Out-Null
     } finally { Set-Clipboard -Value ' ' }
 } finally {
-    $rsa.Dispose()
+    if ($rsa) { $rsa.Dispose() }
     if ($cert) { $cert.Dispose() }
     Remove-Variable password, pfx, secure, random -ErrorAction SilentlyContinue
 }
