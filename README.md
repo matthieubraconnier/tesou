@@ -27,7 +27,10 @@ Aucune position GPS n’est collectée.
 
 ## Prérequis
 
-- une version stable récente de Flutter (Dart SDK `>=3.3.0`) ;
+Material 3 utilise le paquet officiel `material_ui` qui remplace l’import Flutter obsolète.
+Le client `supabase_flutter` gère les sessions anonymes et les appels au serveur.
+
+- une version stable de Flutter 3.47 ou ultérieure (Dart SDK `>=3.13.0`) ;
 - Android Studio et un SDK Android pour exécuter la cible Android ;
 - un émulateur Android ou un appareil configuré.
 
