@@ -107,7 +107,8 @@ class _NotificationSettingsState extends State<NotificationSettings> {
       final desired = choice ?? prefs.getBool(_key);
       if (desired == null) return;
       _error = null;
-      await _renewal?.cancel();
+      // cancel stops events immediately. A pending token write is awaited below.
+      unawaited(_renewal?.cancel());
       _renewal = null;
       if (desired) {
         await _device.initialize();

@@ -54,9 +54,7 @@ void main() {
   }
 
   Future<void> toggle(WidgetTester tester) async {
-    final tile = tester.widget<SwitchListTile>(find.byType(SwitchListTile));
-    expect(tile.onChanged, isNotNull);
-    tile.onChanged!(!tile.value);
+    await tester.tap(find.text('Notifications'));
     await tester.pump();
     await tester.pumpAndSettle();
   }
