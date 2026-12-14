@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:tesou/features/home/notifications.dart';
+
 typedef Contact = ({String id, String peer});
 typedef Received = ({String peer, DateTime sent});
 typedef Inbox = ({List<Contact> contacts, Received? latest});
@@ -55,11 +57,12 @@ class TesouIdentity {
   }
 
   Future<void> sendHere(String peer) async {
-    await _db.from('signals').insert({
+    final signal = await _db.from('signals').insert({
       'sender_id': _db.auth.currentUser!.id,
       'recipient_id': peer,
       'type': 'here',
-    });
+    }).select('id').single();
+    unawaited(notifyHere(_db, signal['id'] as String));
   }
 
 }
@@ -372,6 +375,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ]))),
                 const SizedBox(height: 20),
+                if (supportsPush && _pairingCode != null && widget.identity == null)
+                  const NotificationSettings(),
                 Text('Rassurer plutôt que surveiller.', textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
               ]),
             ),

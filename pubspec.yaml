@@ -1,7 +1,7 @@
 name: tesou
 description: "T’es où ? Je suis là ! — rassurer plutôt que surveiller."
 publish_to: none
-version: 0.6.0+7
+version: 0.6.1+8
 
 environment:
   sdk: '>=3.13.0 <4.0.0'
@@ -12,6 +12,8 @@ dependencies:
   material_ui: ^1.13.0
   supabase_flutter: ^2.9.1
   shared_preferences: ^2.5.3
+  firebase_core: ^4.0.0
+  firebase_messaging: ^16.0.0
 
 dev_dependencies:
   flutter_test:
