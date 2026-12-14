@@ -54,3 +54,26 @@ jobs:
           name: tesou-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
+
+      - name: Test update signing with disposable certificates
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          demo=$(mktemp -d)
+          trap 'rm -rf "$demo"' EXIT
+          export TESOU_CERT_SHA256
+          export ANDROID_HOME
+          export TESOU_SIGNING_B64
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          for n in one two; do
+            keytool -genkeypair -keystore "$demo/$n.p12" -storetype PKCS12 -keyalg RSA -keysize 3072 -dname CN=Disposable -alias demo -storepass disposable -validity 365
+            TESOU_SIGNING_B64="disposable:$(base64 -w0 "$demo/$n.p12")"
+            if [[ "$n" == one ]]; then
+              TESOU_CERT_SHA256=$(keytool -exportcert -alias demo -keystore "$demo/$n.p12" -storepass disposable | sha256sum | cut -d' ' -f1)
+              bash scripts/sign-android.sh "$apk" "$demo/a.apk"
+              bash scripts/sign-android.sh "$apk" "$demo/b.apk"
+            elif bash scripts/sign-android.sh "$apk" "$demo/rejected.apk"; then
+              exit 1
+            fi
+          done
+          test ! -f "$demo/rejected.apk"
