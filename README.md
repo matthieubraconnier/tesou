@@ -8,22 +8,27 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.5 en cours de test utilise Supabase pour créer une identité
+La version 0.5.1 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
 
-Le bouton « Je suis là » est un essai local. Il ne prévient personne.
-Aucune position GPS n’est collectée.
+Le bouton « Je suis là » envoie un signe au seul duo sélectionné.
+Le serveur confirme l’enregistrement, sans garantie de lecture. Aucune
+position GPS n’est collectée. La réception nécessite d’ouvrir TesOu.
 
 ### Vérification sur deux appareils Android
 
 1. Installer le même APK de test sur deux appareils connectés à Internet.
-2. Vérifier que chacun reçoit son propre code et que les codes diffèrent.
-3. Avec l’accord des deux personnes, saisir le code du second sur le premier
-   et appuyer sur « Associer ce proche ». Vérifier la confirmation.
-4. Essayer « Je suis là » et vérifier que le message précise qu’il n’y a
-   aucun envoi. Ne pas utiliser cette version pour signaler une arrivée réelle.
+   La connexion anonyme doit être activée dans Supabase Auth.
+2. En privé et d’un commun accord, saisir le code du second sur le premier
+   et appuyer sur « Associer ce proche ».
+3. Vérifier ensemble que le même numéro de duo apparaît sur les deux écrans.
+   Ne sélectionner que ce duo. Envoyer « Je suis là » depuis le premier.
+4. Attendre le prochain rafraîchissement (10 secondes hors délai réseau),
+   vérifier le numéro et l’heure du signe sur le second puis inverser les rôles.
+5. Fermer puis rouvrir TesOu pour vérifier la persistance du dernier signe.
+   Cette version de test ne fournit aucune notification en arrière-plan.
 
 ## Prérequis
 

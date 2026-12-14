@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+typedef Contact = ({String id, String peer});
+typedef Received = ({String peer, DateTime sent});
+typedef Inbox = ({List<Contact> contacts, Received? latest});
+
 class TesouIdentity {
   SupabaseClient get _db => Supabase.instance.client;
 
@@ -27,13 +31,43 @@ class TesouIdentity {
   Future<void> connect(String code) async {
     await _db.rpc('connect_by_code', params: {'code': code});
   }
+
+  Future<Inbox> refresh() async {
+    final me = _db.auth.currentUser!.id;
+    final links = await _db.from('connections').select('id,user_a,user_b')
+        .or('user_a.eq.$me,user_b.eq.$me').order('created_at');
+    final contacts = [
+      for (final row in links)
+        (id: row['id'] as String,
+         peer: (row['user_a'] == me ? row['user_b'] : row['user_a']) as String),
+    ];
+    final row = await _db.from('signals').select('sender_id,sent_at')
+        .eq('recipient_id', me).eq('type', 'here')
+        .order('sent_at', ascending: false).limit(1).maybeSingle();
+    return (
+      contacts: contacts,
+      latest: row == null ? null : (
+        peer: row['sender_id'] as String,
+        sent: DateTime.parse(row['sent_at'] as String).toLocal(),
+      ),
+    );
+  }
+
+  Future<void> sendHere(String peer) async {
+    await _db.from('signals').insert({
+      'sender_id': _db.auth.currentUser!.id,
+      'recipient_id': peer,
+      'type': 'here',
+    });
+  }
+
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.identity, this.now = DateTime.now});
+  const HomeScreen({super.key, this.identity});
 
   final TesouIdentity? identity;
-  final DateTime Function() now;
+
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -41,7 +75,41 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _codeController = TextEditingController();
-  DateTime? _lastHereAt;
+  late final AppLifecycleListener _lifecycle;
+  List<Contact> _contacts = [];
+  Received? _latest;
+  bool _busy = false;
+  bool _offline = false;
+  bool _sending = false;
+  String? _result;
+  String? _selected;
+  String _ref(Contact contact) => contact.id.substring(0, 8).toUpperCase();
+
+  void _start() {
+    _clock?.cancel();
+    _refresh();
+    _clock = Timer.periodic(const Duration(seconds: 10), (_) => _refresh());
+  }
+
+  Future<void> _refresh() async {
+    if (_busy || _pairingCode == null) return;
+    _busy = true;
+    try {
+      final inbox = await _identity.refresh().timeout(const Duration(seconds: 15));
+      if (!mounted) return;
+      setState(() {
+        _offline = false;
+        _contacts = inbox.contacts;
+        _latest = inbox.latest;
+        if (!_contacts.any((c) => c.id == _selected)) _selected = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _offline = true);
+    } finally {
+      _busy = false;
+    }
+  }
+
   Timer? _clock;
   bool _loading = true;
   String? _pairingCode;
@@ -53,22 +121,32 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onPause: () => _clock?.cancel(),
+      onResume: _start,
+    );
     _prepareIdentity();
   }
 
   @override
   void dispose() {
     _clock?.cancel();
+    _lifecycle.dispose();
     _codeController.dispose();
     super.dispose();
   }
 
   Future<void> _prepareIdentity() async {
     try {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
       final code = await _identity.loadCode();
       if (!mounted) return;
       setState(() {
         _pairingCode = code;
+        _start();
         _loading = false;
       });
     } catch (_) {
@@ -88,6 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
       await _identity.connect(code);
       if (!mounted) return;
       _codeController.clear();
+      _refresh();
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Proche associé avec succès.')));
     } catch (_) {
       if (!mounted) return;
@@ -97,20 +176,33 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _markHere() {
-    setState(() => _lastHereAt = widget.now());
-    _clock ??= Timer.periodic(const Duration(seconds: 30), (_) { if (mounted) setState(() {}); });
-    ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(const SnackBar(content: Text('Essai sur ce téléphone. Aucun signe envoyé.')));
+  Future<void> _markHere() async {
+    final contact = _contacts.where((c) => c.id == _selected).firstOrNull;
+    if (contact == null || _sending || _offline) return;
+    setState(() {
+      _sending = true;
+      _result = null;
+    });
+    try {
+      await _identity.sendHere(contact.peer).timeout(const Duration(seconds: 15));
+      if (!mounted) return;
+      setState(() => _result = 'Signe envoyé au duo ${_ref(contact)}.');
+    } catch (_) {
+      if (mounted) setState(() => _result = 'Envoi non confirmé. Vérifie ta connexion.');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
-  String get _hereLabel {
-    final sentAt = _lastHereAt;
-    if (sentAt == null) return 'Essai local • aucun envoi';
-    final elapsed = widget.now().difference(sentAt);
-    if (elapsed.inMinutes < 1) return 'Testé à l’instant';
-    if (elapsed.inMinutes == 1) return 'Testé il y a 1 min';
-    if (elapsed.inMinutes < 60) return 'Testé il y a ${elapsed.inMinutes} min';
-    return 'Testé il y a ${elapsed.inHours} h';
+  String get _received {
+    final message = _latest;
+    if (message == null) return 'Aucun signe reçu pour le moment.';
+    final from = _contacts.where((c) => c.peer == message.peer).firstOrNull;
+    final date = message.sent;
+    String two(int value) => value.toString().padLeft(2, '0');
+    final source = from == null ? 'Ancien duo' : 'Duo ${_ref(from)}';
+    return '$source • « Je suis là » le ${two(date.day)}/${two(date.month)}/'
+        '${date.year} à ${two(date.hour)} h ${two(date.minute)}';
   }
 
   @override
@@ -136,7 +228,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   Text('Mon identité TesOu', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                   const SizedBox(height: 8),
                   if (_loading) const LinearProgressIndicator()
-                  else if (_error != null) Text(_error!)
+                  else if (_error != null) ...[
+                    Text(_error!),
+                    TextButton(onPressed: _prepareIdentity, child: const Text('Réessayer')),
+                  ]
                   else ...[
                     const Text('Mon code à partager :'),
                     const SizedBox(height: 4),
@@ -148,12 +243,39 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ]))),
                 const SizedBox(height: 20),
-                FilledButton.icon(onPressed: _markHere, icon: const Icon(Icons.favorite_rounded), label: const Padding(padding: EdgeInsets.symmetric(vertical: 15), child: Text('Je suis là'))),
-                const SizedBox(height: 8),
-                Text(_hereLabel, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-                const SizedBox(height: 24),
-                const Text('Tu peux associer un proche avec son code. Pour le moment, le bouton « Je suis là » reste en mode essai.', textAlign: TextAlign.center),
-                const SizedBox(height: 20),
+                if (_pairingCode != null) ...[
+                  if (_offline)
+                    const Text('Connexion interrompue. Affichage du dernier état connu.'),
+                  if (_contacts.isEmpty)
+                    const Text('Associe un proche pour lui envoyer un signe.')
+                  else ...[
+                    const Text('Choisis le duo dont vous avez vérifié ensemble le numéro.'),
+                    Wrap(spacing: 8, children: [
+                      for (final contact in _contacts)
+                        ChoiceChip(
+                          label: Text('Duo ${_ref(contact)}'),
+                          selected: _selected == contact.id,
+                          onSelected: _sending ? null : (selected) {
+                            setState(() {
+                              _selected = selected ? contact.id : null;
+                              _result = null;
+                            });
+                          },
+                        ),
+                    ]),
+                    FilledButton.icon(
+                      onPressed: _selected == null || _sending || _offline ? null : _markHere,
+                      icon: const Icon(Icons.favorite_rounded),
+                      label: Text(_sending ? 'Envoi…' : 'Je suis là'),
+                    ),
+                    if (_result != null) Text(_result!, textAlign: TextAlign.center),
+                  ],
+                  const SizedBox(height: 16),
+                  Text('Dernier signe reçu', style: theme.textTheme.titleMedium),
+                  Semantics(liveRegion: true, child: Text(_received)),
+                  const Text('Actualisation toutes les 10 secondes quand TesOu est ouvert.'),
+                  const SizedBox(height: 20),
+                ],
                 Text('Rassurer plutôt que surveiller.', textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
               ]),
             ),

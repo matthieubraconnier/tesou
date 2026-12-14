@@ -3,6 +3,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tesou/features/home/home_screen.dart';
 
 class FakeIdentity implements TesouIdentity {
+  final sent = <String>[];
+  Received? latest;
+  bool failSend = false;
+
+  @override
+  Future<Inbox> refresh() async => (
+    contacts: [(id: 'abcdef12', peer: 'B'), (id: 'abcdef34', peer: 'C')],
+    latest: latest,
+  );
+
+  @override
+  Future<void> sendHere(String peer) async {
+    if (failSend) throw StateError('Réseau');
+    sent.add(peer);
+  }
+
   bool offline = false;
   final requests = <String>[];
 
@@ -26,13 +42,14 @@ void main() {
   });
 
   Future<void> open(WidgetTester tester) async {
-    await tester.pumpWidget(MaterialApp(home: HomeScreen(identity: identity, now: tester.binding.clock.now)));
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(identity: identity)));
     await tester.pumpAndSettle();
   }
 
   Future<void> tap(WidgetTester tester, String label) async {
     final target = find.text(label);
     await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
     await tester.tap(target);
     await tester.pumpAndSettle();
   }
@@ -57,16 +74,36 @@ void main() {
     expect(find.textContaining('Code introuvable'), findsOneWidget);
   });
 
-  testWidgets('hors ligne, le signe reste explicitement local', (tester) async {
+  testWidgets('hors ligne, réessayer restaure l’accueil', (tester) async {
     identity.offline = true;
     await open(tester);
     expect(find.textContaining('Connexion TesOu impossible'), findsOneWidget);
-    expect(find.text('Associer ce proche'), findsNothing);
+    expect(find.text('Je suis là'), findsNothing);
+    identity.offline = false;
+    await tap(tester, 'Réessayer');
+    expect(find.text('Associer ce proche'), findsOneWidget);
+  });
+
+  testWidgets('seul le duo choisi reçoit le signe', (tester) async {
+    await open(tester);
     await tap(tester, 'Je suis là');
-    expect(find.text('Testé à l’instant'), findsOneWidget);
-    expect(find.textContaining('Aucun signe envoyé'), findsOneWidget);
-    await tester.pump(const Duration(minutes: 1));
-    expect(find.text('Testé il y a 1 min'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
+    expect(identity.sent, isEmpty);
+    await tap(tester, 'Duo ABCDEF34');
+    await tap(tester, 'Je suis là');
+    expect(identity.sent, ['C']);
+    expect(find.text('Signe envoyé au duo ABCDEF34.'), findsOneWidget);
+    identity.failSend = true;
+    await tap(tester, 'Je suis là');
+    expect(find.textContaining('Envoi non confirmé'), findsOneWidget);
+    expect(find.textContaining('Signe envoyé'), findsNothing);
+  });
+
+  testWidgets('un signe entrant apparaît au rafraîchissement', (tester) async {
+    await open(tester);
+    identity.latest = (peer: 'B', sent: DateTime(2026, 12, 14, 9, 5));
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+    expect(find.textContaining('Duo ABCDEF12 • « Je suis là »'), findsOneWidget);
+    expect(find.textContaining('09 h 05'), findsOneWidget);
   });
 }
