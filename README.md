@@ -85,8 +85,13 @@ Une clé de signature ne restaure aucune session perdue.
    le script local scripts/Prepare-TesOu.ps1 après relecture.
 2. Sauvegarder TesOu.p12 hors du PC dans un emplacement chiffré et son mot de
    passe séparément. La copie DPAPI est liée au profil Windows.
-3. Dans les paramètres Actions du dépôt, enregistrer TESOU_SIGNING_B64 comme
-   secret et TESOU_CERT_SHA256 comme variable. Ne jamais publier le secret.
+3. Pour enregistrer la signature, utiliser GitHub CLI connecté à github.com
+   avec un compte administrateur du dépôt. Depuis Windows PowerShell, exécuter
+   `./scripts/Prepare-TesOu.ps1 -Publish`. Cette option peut aussi servir dès
+   la première exécution. Le script demande confirmation avant enregistrement
+   dans matthieubraconnier/tesou. Le mot de passe seul passe par le presse-papiers.
+   GitHub CLI reçoit le secret par entrée standard. Une empreinte différente ou
+   un secret isolé bloque la procédure. Ne jamais coller le secret dans le chat.
 4. Après revue et fusion humaine, lancer TesOu Android signed depuis main.
    Conserver ce workflow pour maintenir les numéros de version croissants.
    Seul TesOu-signed contient le paquet à distribuer.

@@ -1,5 +1,6 @@
-# Windows PowerShell 5.1. No network access. Run on a trusted PC.
-param([switch]$SelfTest)
+# Windows PowerShell 5.1. GitHub via -Publish only. Run on a trusted PC.
+param([switch]$SelfTest, [switch]$Publish)
+if ($SelfTest -and $Publish) { throw "Options incompatibles" }
 $ErrorActionPreference = 'Stop'
 $folder = Join-Path $env:LOCALAPPDATA 'TesOu-Signature'
 if ($SelfTest) { $folder = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString()) }
@@ -7,6 +8,43 @@ function Test-TesOuBackup([string]$Source, [string]$Copy) {
     $file = Get-Item -LiteralPath $Copy -ErrorAction Stop
     if ($file.FullName -eq $Source -or $file.PSIsContainer) { return $false }
     return (Get-FileHash -LiteralPath $Source).Hash -eq (Get-FileHash -LiteralPath $file.FullName).Hash
+}
+
+function Get-TesOuPlan([string[]]$Names, [string[]]$Pins, [string]$Expected) {
+    if ($Pins.Count -gt 1 -or ($Pins.Count -eq 1 -and $Pins[0] -ne $Expected)) {
+        throw 'Empreinte GitHub differente. Aucun remplacement.'
+    }
+    if ($Names -contains 'TESOU_SIGNING_B64') {
+        if (!$Pins.Count) { throw 'Secret existant sans empreinte. Verification manuelle requise.' }
+        return 'existing'
+    }
+    if ($Pins.Count) { return 'secret' }
+    return 'both'
+}
+
+function Publish-TesOuKey {
+    $repo = 'github.com/matthieubraconnier/tesou'
+    $gh = (Get-Command gh.exe -CommandType Application -ErrorAction Stop).Source
+    $base = 'repos/matthieubraconnier/tesou/actions'
+    $names = @(& $gh api --hostname github.com --paginate "$base/secrets" --jq '.secrets[].name')
+    if ($LASTEXITCODE) { throw 'Lecture des noms de secrets impossible.' }
+    $pins = @(& $gh api --hostname github.com --paginate "$base/variables" --jq '.variables[] | [.name,.value] | @tsv' |
+        ForEach-Object { if ($_ -match '^TESOU_CERT_SHA256\t(.*)$') { $Matches[1] } })
+    if ($LASTEXITCODE) { throw 'Lecture des variables impossible.' }
+    $plan = Get-TesOuPlan $names $pins $fingerprint
+    if ($plan -eq 'existing') {
+        Write-Host 'Empreinte identique et secret present. Contenu du secret non verifiable. Aucun changement.'
+        return
+    }
+    Write-Host "Destination GitHub Actions : $repo"
+    if ((Read-Host 'Tapez TESOU pour enregistrer la cle de signature comme secret GitHub') -cne 'TESOU') { return }
+    if ($plan -eq 'both') {
+        & $gh variable set TESOU_CERT_SHA256 --repo $repo --body $fingerprint
+        if ($LASTEXITCODE) { throw 'Echec enregistrement empreinte.' }
+    }
+    ($password + ':' + [Convert]::ToBase64String($pfx)) | & $gh secret set TESOU_SIGNING_B64 --repo $repo
+    if ($LASTEXITCODE) { throw 'Echec enregistrement du secret. Relancez avec la meme cle.' }
+    Write-Host 'Secret enregistre. La signature sera verifiee lors de la compilation.'
 }
 
 $rsa = $null
@@ -53,6 +91,17 @@ try {
     if ($SelfTest) {
         $env:DEMO_PASS = $password
         try {
+            $present = @('TESOU_SIGNING_B64')
+            if ((Get-TesOuPlan @() @() $fingerprint) -ne 'both') { throw 'New plan failed' }
+            if ((Get-TesOuPlan @() @($fingerprint) $fingerprint) -ne 'secret') { throw 'Resume failed' }
+            if ((Get-TesOuPlan $present @($fingerprint) $fingerprint) -ne 'existing') { throw 'Existing failed' }
+            foreach ($pin in @('wrong', 'missing')) {
+                $blocked = $false
+                $pins = @()
+                if ($pin -eq 'wrong') { $pins = @('wrong') }
+                try { Get-TesOuPlan $present $pins $fingerprint | Out-Null } catch { $blocked = $true }
+                if (!$blocked) { throw 'Conflict accepted' }
+            }
             $copy = Join-Path $folder 'backup.p12'
             Copy-Item -LiteralPath $keyPath -Destination $copy
             if (!(Test-TesOuBackup $keyPath $copy)) { throw 'Valid backup rejected' }
@@ -91,10 +140,10 @@ class Check {
     Read-Host 'Entree pour copier le mot de passe dans le presse-papiers' | Out-Null
     try {
         Set-Clipboard -Value $password
-        Read-Host 'Enregistrez-le dans votre gestionnaire. Entree pour copier le secret GitHub TESOU_SIGNING_B64' | Out-Null
-        Set-Clipboard -Value ($password + ':' + [Convert]::ToBase64String($pfx))
-        Read-Host 'Collez dans le secret GitHub uniquement. Entree pour vider le presse-papiers' | Out-Null
+        Read-Host 'Enregistrez-le dans votre gestionnaire. Entree pour vider le presse-papiers' | Out-Null
     } finally { Set-Clipboard -Value ' ' }
+    if ($Publish) { Publish-TesOuKey }
+    else { Write-Host 'Sauvegarde locale terminee. Option -Publish pour configurer GitHub.' }
 } finally {
     if ($rsa) { $rsa.Dispose() }
     if ($cert) { $cert.Dispose() }
