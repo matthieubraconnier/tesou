@@ -23,6 +23,7 @@ enum Sign {
 }
 
 typedef Contact = ({String id, String peer});
+typedef JournalEntry = ({bool mine, DateTime sent, Sign sign});
 typedef Received = ({String peer, DateTime sent, Sign sign});
 typedef Inbox = ({
   String? code,
@@ -86,6 +87,28 @@ class TesouIdentity {
       incoming: incoming,
       outgoing: outgoing,
     );
+  }
+
+  Future<List<JournalEntry>> journal(String peer) async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) throw StateError('Identité indisponible');
+    final rows = await _db
+        .from('signals')
+        .select('sender_id,type,sent_at')
+        .or('and(sender_id.eq.$me,recipient_id.eq.$peer),'
+            'and(sender_id.eq.$peer,recipient_id.eq.$me)')
+        .inFilter('type', Sign.values.map((sign) => sign.wire).toList())
+        .order('sent_at', ascending: false)
+        .order('id', ascending: false)
+        .limit(30);
+    return [
+      for (final row in rows)
+        (
+          mine: row['sender_id'] == me,
+          sent: DateTime.parse(row['sent_at'] as String).toLocal(),
+          sign: Sign.decode(row['type'] as String),
+        ),
+    ];
   }
 
   Future<void> sendSign(String peer, Sign sign) async {
@@ -544,6 +567,19 @@ class _HomeScreenState extends State<HomeScreen> {
                       ]),
                     ),
                   ),
+                  if (_recipient case final contact?)
+                    TextButton.icon(
+                      icon: const Icon(Icons.history_rounded),
+                      label: const Text('Voir le journal'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => _Journal(
+                            name: _name(contact),
+                            load: () => _identity.journal(contact.peer),
+                          ),
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 20),
                 ],
                 if (_loading) const LinearProgressIndicator()
@@ -635,4 +671,78 @@ class _BalloonPainter extends CustomPainter {
   }
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _Journal extends StatefulWidget {
+  const _Journal({required this.name, required this.load});
+
+  final String name;
+  final Future<List<JournalEntry>> Function() load;
+
+  @override
+  State<_Journal> createState() => _JournalState();
+}
+
+class _JournalState extends State<_Journal> {
+  Future<List<JournalEntry>> _fetch() =>
+      widget.load().timeout(const Duration(seconds: 15));
+
+  late Future<List<JournalEntry>> _entries = _fetch();
+
+  String _stamp(DateTime date) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${two(date.day)}/${two(date.month)}/${date.year} à '
+        '${two(date.hour)} h ${two(date.minute)}';
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text('Journal · ${widget.name}')),
+    body: SafeArea(
+      child: FutureBuilder<List<JournalEntry>>(
+        future: _entries,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('Journal indisponible pour le moment.'),
+                TextButton(
+                  onPressed: () => setState(() => _entries = _fetch()),
+                  child: const Text('Réessayer'),
+                ),
+              ]),
+            );
+          }
+          final entries = snapshot.requireData;
+          if (entries.isEmpty) {
+            return const Center(child: Text('Aucun signe échangé pour le moment.'));
+          }
+          return ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: entries.length + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('Les 30 derniers signes au maximum, du plus récent au plus ancien.'),
+                );
+              }
+              final entry = entries[index - 1];
+              return ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: entry.sign.tint,
+                  child: Icon(entry.sign.icon, color: const Color(0xFF29252A)),
+                ),
+                title: Text("${entry.mine ? 'Moi' : widget.name} · ${entry.sign.label}"),
+                subtitle: Text(_stamp(entry.sent)),
+              );
+            },
+          );
+        },
+      ),
+    ),
+  );
 }

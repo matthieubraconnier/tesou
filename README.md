@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.10.0 en cours de test utilise Supabase pour créer une identité
+La version 0.11.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -121,3 +121,7 @@ Une fois le duo choisi, l’accueil montre le dernier signe de cette personne
 et les derniers départs ou arrivées déclarés dans chaque sens. Désélectionner
 le duo rétablit le dernier signe global. Ces horaires correspondent aux
 déclarations des proches et ne permettent pas de connaître leur position.
+
+## Version 0.11
+
+Après avoir choisi un proche, toucher « Voir le journal » sous le dernier signe. Les 30 derniers signes du duo sont chargés à la demande, sans stockage local supplémentaire. Chaque ligne indique qui a envoyé le signe et à quelle heure locale. Aucun trajet n’est déduit automatiquement.

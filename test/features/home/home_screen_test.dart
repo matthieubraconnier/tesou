@@ -31,6 +31,16 @@ class FakeIdentity implements TesouIdentity {
     }
   }
 
+  @override
+  Future<List<JournalEntry>> journal(String peer) async {
+    if (offline) throw StateError('Hors ligne');
+    if (peer != 'B') return [];
+    return [
+      (mine: true, sent: DateTime(2026, 12, 14, 16, 5), sign: Sign.arrived),
+      (mine: false, sent: DateTime(2026, 12, 14, 15, 2), sign: Sign.leaving),
+    ];
+  }
+
   bool offline = false;
   final requests = <String>[];
 
@@ -66,6 +76,33 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('journal limité au duo choisi, avec auteur et heure', (tester) async {
+    await open(tester);
+    expect(find.text('Voir le journal'), findsNothing);
+    await tap(tester, 'Duo ABCDEF12');
+    await tap(tester, 'Voir le journal');
+    expect(find.text('Moi · Bien arrivé'), findsOneWidget);
+    expect(find.text('14/12/2026 à 16 h 05'), findsOneWidget);
+    expect(find.text('Duo ABCDEF12 · Je pars'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tap(tester, 'Duo ABCDEF34');
+    await tap(tester, 'Voir le journal');
+    expect(find.text('Aucun signe échangé pour le moment.'), findsOneWidget);
+    expect(find.text('Moi · Bien arrivé'), findsNothing);
+  });
+
+  testWidgets('le journal peut être rechargé après une panne', (tester) async {
+    await open(tester);
+    await tap(tester, 'Duo ABCDEF12');
+    identity.offline = true;
+    await tap(tester, 'Voir le journal');
+    expect(find.text('Journal indisponible pour le moment.'), findsOneWidget);
+    identity.offline = false;
+    await tap(tester, 'Réessayer');
+    expect(find.text('Moi · Bien arrivé'), findsOneWidget);
+  });
 
   testWidgets('le prénom local persiste et garde le bon destinataire', (tester) async {
     await open(tester);
