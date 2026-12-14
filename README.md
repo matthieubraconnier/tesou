@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.12.0 en cours de test utilise Supabase pour créer une identité
+La version 0.13.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -152,3 +152,7 @@ de passe séparément. Ne transmettre ni le fichier ni le secret par messagerie.
 ## Version 0.12
 
 Après création du code de secours, « Vérifier ma copie » compare les 40 caractères localement. La vérification ne consomme pas le code et ne garantit pas sa disponibilité future. Le retour demande confirmation avant de masquer le code.
+
+## Version 0.13
+
+En cas de réponse perdue après restauration, TesOu relit le code de partage du profil. La vérification ne renvoie jamais le code de secours. Si le réseau est indisponible, toucher « Vérifier mon profil » au retour de la connexion.

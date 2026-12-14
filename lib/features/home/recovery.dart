@@ -7,8 +7,9 @@ String? normalizeRecovery(String input) {
 }
 
 class RecoveryPage extends StatefulWidget {
-  const RecoveryPage({super.key, required this.canRestore, this.issue, this.restore});
+  const RecoveryPage({super.key, required this.canRestore, this.issue, this.restore, this.readProfile});
   final bool canRestore;
+  final Future<String> Function()? readProfile;
   final Future<String> Function()? issue;
   final Future<String> Function(String key)? restore;
 
@@ -69,8 +70,47 @@ class _RecoveryPageState extends State<RecoveryPage> {
     super.dispose();
   }
 
+  String? _pendingProfile;
+  static const _limit = Duration(seconds: 15);
+
+  Future<String> _profile() async {
+    if (widget.readProfile != null) return widget.readProfile!().timeout(_limit);
+    final db = Supabase.instance.client;
+    final row = await db.from('profiles').select('pairing_code')
+        .eq('user_id', db.auth.currentUser!.id).single().timeout(_limit);
+    return row['pairing_code'] as String;
+  }
+
+  Future<void> _checkTransfer() async {
+    final before = _pendingProfile;
+    if (before == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final current = await _profile();
+      if (!mounted) return;
+      if (current != before) {
+        _input.clear();
+        Navigator.pop(context, current);
+      } else {
+        setState(() {
+          _pendingProfile = null;
+          _error = 'Profil inchangé pour le moment. Vérifie tes proches avant de réessayer.';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Impossible de vérifier le transfert. Reconnecte-toi puis vérifie ton profil.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _act(bool create) async {
-    if (_busy) return;
+    if (_busy || _pendingProfile != null) return;
     final key = normalizeRecovery(_input.text);
     if (!create && key == null) {
       setState(() => _error = 'Il faut les 40 caractères du code de secours.');
@@ -105,21 +145,35 @@ class _RecoveryPageState extends State<RecoveryPage> {
         _input.clear();
         setState(() => _secret = RegExp('.{5}').allMatches(value).map((m) => m[0]).join('-'));
       } else {
-        final code = widget.restore != null
-            ? await widget.restore!(key!)
-            : await Supabase.instance.client.rpc<String>('restore_duos',
-                params: {'recovery_key': key!});
+        final before = await _profile();
+        if (!mounted) return;
+        _pendingProfile = before;
+        final code = await (widget.restore != null
+            ? widget.restore!(key!)
+            : Supabase.instance.client.rpc<String>('restore_duos',
+                params: {'recovery_key': key!})).timeout(_limit);
         if (!mounted) return;
         _input.clear();
         Navigator.pop(context, code);
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e is PostgrestException && e.message == 'destination not empty'
-          ? 'Ce profil est déjà utilisé. Aucun transfert effectué.'
-          : create
-              ? 'Création non confirmée. Recrée un code dès que la connexion revient.'
-              : 'Transfert non confirmé. Vérifie ton profil, le code et ta connexion.');
+      if (create) {
+        setState(() => _error = 'Création non confirmée. Recrée un code dès que la connexion revient.');
+      } else if (_pendingProfile == null) {
+        setState(() => _error = 'Profil inaccessible. Aucun transfert lancé.');
+      } else if (e is PostgrestException &&
+          (e.message == 'destination not empty' || e.message == 'invalid recovery')) {
+        setState(() {
+          _pendingProfile = null;
+          _error = e.message == 'destination not empty'
+              ? 'Ce profil est déjà utilisé. Aucun transfert effectué.'
+              : 'Code incorrect, remplacé ou déjà utilisé. Vérifie tes proches.';
+        });
+      } else {
+        // The server might have committed. Never replay a one-use key automatically.
+        await _checkTransfer();
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -141,7 +195,10 @@ class _RecoveryPageState extends State<RecoveryPage> {
           const Text('Ce code secret récupère tes proches, ton code de partage et tes signes. '
               'Les surnoms et les réglages de notification restent sur le téléphone.'),
           const SizedBox(height: 16),
-          if (_checking) ...[
+          if (_pendingProfile != null) ...[
+            const Text('Vérification du transfert sans renvoyer le code de secours.'),
+            TextButton(onPressed: _busy ? null : _checkTransfer, child: const Text('Vérifier mon profil')),
+          ] else if (_checking) ...[
             Text('Vérifier ma copie', style: title),
             const Text('Colle le code sauvegardé dans ton gestionnaire de mots de passe. '
                 'La comparaison se fait sur ce téléphone sans utiliser le code.'),

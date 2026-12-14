@@ -85,4 +85,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Ouvrir'), findsOneWidget);
   });
+
+  Future<void> transfer(WidgetTester tester, Future<String> Function() read,
+      Future<String> Function(String) restore) async {
+    await tester.pumpWidget(MaterialApp(home: Builder(
+      builder: (context) => Scaffold(body: TextButton(
+        onPressed: () async {
+          final result = await Navigator.push<String>(context, MaterialPageRoute(
+            builder: (_) => RecoveryPage(canRestore: true, readProfile: read, restore: restore),
+          ));
+          expect(result, 'ORIGINAL');
+        },
+        child: const Text('Accueil'),
+      )),
+    )));
+    await tester.tap(find.text('Accueil'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), key);
+    await tester.tap(find.text('Récupérer mes duos'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmer'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('réponse perdue puis reconnexion sans rejouer le transfert', (tester) async {
+    var calls = 0;
+    var reads = 0;
+    await transfer(tester, () async {
+      reads++;
+      if (reads == 1) return 'TEMP';
+      if (reads == 2) throw StateError('hors ligne');
+      return 'ORIGINAL';
+    }, (value) async {
+      expect(value, key);
+      calls++;
+      throw StateError('réponse perdue');
+    });
+    expect(find.text('Créer mon code de secours'), findsNothing);
+    await tester.tap(find.text('Vérifier mon profil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Accueil'), findsOneWidget);
+    expect(calls, 1);
+    expect(reads, 3);
+  });
+
+  testWidgets('profil identique après coupure sans faux succès', (tester) async {
+    await transfer(tester, () async => 'TEMP', (_) async => throw StateError('réseau'));
+    expect(find.textContaining('Profil inchangé'), findsOneWidget);
+  });
+
+  testWidgets('hors ligne avant le transfert, le code reste local', (tester) async {
+    await transfer(tester, () async => throw StateError('réseau'), (_) async => fail('envoi'));
+    expect(find.textContaining('Aucun transfert lancé'), findsOneWidget);
+  });
 }
