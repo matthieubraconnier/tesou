@@ -1,6 +1,8 @@
 # Windows PowerShell 5.1. No network access. Run once on a trusted PC.
+param([switch]$SelfTest)
 $ErrorActionPreference = 'Stop'
 $folder = Join-Path $env:LOCALAPPDATA 'TesOu-Signature'
+if ($SelfTest) { $folder = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString()) }
 if (Test-Path $folder) { throw "Dossier deja present. Ne remplacez pas la cle : $folder" }
 $random = [byte[]]::new(32)
 $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
@@ -24,6 +26,18 @@ try {
     Set-Content -Path (Join-Path $folder 'empreinte.txt') -Value $fingerprint -Encoding Ascii
     $secure = ConvertTo-SecureString $password -AsPlainText -Force
     $secure | ConvertFrom-SecureString | Set-Content -Path (Join-Path $folder 'mot-de-passe.dpapi')
+    if ($SelfTest) {
+        $env:DEMO_PASS = $password
+        try {
+            & keytool -exportcert -storetype PKCS12 -keystore (Join-Path $folder "TesOu.p12") -storepass:env DEMO_PASS -file (Join-Path $folder "demo.der")
+            if ($LASTEXITCODE -ne 0) { throw "Java import failed" }
+            if ((Get-FileHash (Join-Path $folder "demo.der")).Hash -ne $fingerprint) { throw "Wrong fingerprint" }
+        } finally {
+            Remove-Item Env:DEMO_PASS
+            Remove-Item -Recurse -Force $folder
+        }
+        return
+    }
     Write-Host "Empreinte publique TESOU_CERT_SHA256 = $fingerprint"
     Write-Host "Cle privee dans $folder. Conservez une copie chiffree du .p12 et le mot de passe dans votre gestionnaire."
     Read-Host 'Entree pour copier le mot de passe dans le presse-papiers' | Out-Null

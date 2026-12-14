@@ -72,3 +72,24 @@ Il enregistre le signe même si le service d’alerte est indisponible.
 Pour la recette, activer les notifications, mettre TesOu en arrière-plan,
 envoyer un signe depuis l’autre appareil, vérifier la notification générique,
 puis désactiver les notifications et vérifier l’absence de nouvelle alerte.
+
+## Mises à jour Android privées
+
+Les APK debug des demandes de fusion utilisent des signatures temporaires.
+Ne pas désinstaller une application contenant des données à conserver.
+La première installation durable nécessite une transition depuis le debug.
+Une clé de signature ne restaure aucune session perdue.
+
+1. Sur un PC Windows de confiance avec .NET Framework 4.8, désactiver la
+   synchronisation et l’historique du presse-papiers. Exécuter une seule fois
+   le script local scripts/Prepare-TesOu.ps1 après relecture.
+2. Sauvegarder TesOu.p12 hors du PC dans un emplacement chiffré et son mot de
+   passe séparément. La copie DPAPI est liée au profil Windows.
+3. Dans les paramètres Actions du dépôt, enregistrer TESOU_SIGNING_B64 comme
+   secret et TESOU_CERT_SHA256 comme variable. Ne jamais publier le secret.
+4. Après revue et fusion humaine, lancer TesOu Android signed depuis main.
+   Conserver ce workflow pour maintenir les numéros de version croissants.
+   Seul TesOu-signed contient le paquet à distribuer.
+5. Pour la recette, installer deux builds signés successifs sur un appareil
+   de test sans désinstallation. Vérifier le code, les duos, les surnoms et
+   la réception des notifications. Ne pas remplacer un certificat perdu.
