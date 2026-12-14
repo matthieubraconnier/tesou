@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tesou/features/home/home_screen.dart';
@@ -38,6 +39,7 @@ class FakeIdentity implements TesouIdentity {
 void main() {
   late FakeIdentity identity;
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     identity = FakeIdentity();
   });
 
@@ -53,6 +55,22 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('le prénom local persiste et garde le bon destinataire', (tester) async {
+    await open(tester);
+    final edit = find.byTooltip('Nommer le duo ABCDEF34');
+    await tester.ensureVisible(edit);
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), ' Léa ');
+    await tap(tester, 'Enregistrer');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await open(tester);
+    await tap(tester, 'Léa');
+    await tap(tester, 'Je suis là');
+    expect(identity.sent, ['C']);
+    expect(find.text('Signe envoyé à Léa.'), findsOneWidget);
+  });
 
   testWidgets('affiche le code et associe un proche', (tester) async {
     await open(tester);

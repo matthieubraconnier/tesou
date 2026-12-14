@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 typedef Contact = ({String id, String peer});
@@ -83,6 +84,67 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _sending = false;
   String? _result;
   String? _selected;
+  final _names = <String, String>{};
+  String _key(Contact c) => 'tesou.duo.${c.id}';
+  String _name(Contact c) => _names[c.id] ?? 'Duo ${_ref(c)}';
+
+  Future<void> _rename(Contact contact) async {
+    var value = _names[contact.id] ?? '';
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('Duo ${_ref(contact)}'),
+        content: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Vérifiez ensemble ce numéro. Le prénom reste sur ce téléphone.'),
+            TextFormField(
+              initialValue: value,
+              autofocus: true,
+              maxLength: 30,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Prénom ou surnom'),
+              onChanged: (text) => value = text,
+              onFieldSubmitted: (text) => Navigator.pop(dialog, text.trim()),
+            ),
+          ],
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, value.trim()), child: const Text('Enregistrer')),
+        ],
+      ),
+    );
+    if (result == null || !mounted) return;
+    if (result.isNotEmpty && _names.entries.any((e) =>
+        e.key != contact.id && e.value.toLowerCase() == result.toLowerCase())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ce prénom est déjà utilisé. Choisis un surnom.')),
+      );
+      return;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = result.isEmpty
+          ? await prefs.remove(_key(contact))
+          : await prefs.setString(_key(contact), result);
+      if (!saved) throw StateError('Stockage indisponible');
+      if (!mounted) return;
+      setState(() {
+        if (result.isEmpty) {
+          _names.remove(contact.id);
+        } else {
+          _names[contact.id] = result;
+        }
+        _result = null;
+      });
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Impossible de conserver ce prénom.')),
+      );
+    }
+  }
+
   String _ref(Contact contact) => contact.id.substring(0, 8).toUpperCase();
 
   void _start() {
@@ -96,8 +158,14 @@ class _HomeScreenState extends State<HomeScreen> {
     _busy = true;
     try {
       final inbox = await _identity.refresh().timeout(const Duration(seconds: 15));
+      final prefs = await SharedPreferences.getInstance();
       if (!mounted) return;
       setState(() {
+        _names.clear();
+        for (final contact in inbox.contacts) {
+          final name = prefs.getString(_key(contact));
+          if (name != null) _names[contact.id] = name;
+        }
         _offline = false;
         _contacts = inbox.contacts;
         _latest = inbox.latest;
@@ -186,7 +254,9 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       await _identity.sendHere(contact.peer).timeout(const Duration(seconds: 15));
       if (!mounted) return;
-      setState(() => _result = 'Signe envoyé au duo ${_ref(contact)}.');
+      setState(() => _result = _names.containsKey(contact.id)
+          ? 'Signe envoyé à ${_name(contact)}.'
+          : 'Signe envoyé au duo ${_ref(contact)}.');
     } catch (_) {
       if (mounted) setState(() => _result = 'Envoi non confirmé. Vérifie ta connexion.');
     } finally {
@@ -200,7 +270,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final from = _contacts.where((c) => c.peer == message.peer).firstOrNull;
     final date = message.sent;
     String two(int value) => value.toString().padLeft(2, '0');
-    final source = from == null ? 'Ancien duo' : 'Duo ${_ref(from)}';
+    final source = from == null ? 'Ancien duo' : _name(from);
     return '$source • « Je suis là » le ${two(date.day)}/${two(date.month)}/'
         '${date.year} à ${two(date.hour)} h ${two(date.minute)}';
   }
@@ -219,53 +289,58 @@ class _HomeScreenState extends State<HomeScreen> {
                 Row(children: [
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('T’es où ?', style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
-                    Text('Je suis là.', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                    Transform.rotate(
+                      angle: -0.045,
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        color: const Color(0xFF29252A),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                        child: Text('Je suis là.', style: theme.textTheme.titleLarge?.copyWith(
+                          color: Colors.white, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic)),
+                      ),
+                    ),
                   ])),
                   const _BalloonMascot(),
                 ]),
                 const SizedBox(height: 18),
-                Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Text('Mon identité TesOu', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 8),
-                  if (_loading) const LinearProgressIndicator()
-                  else if (_error != null) ...[
-                    Text(_error!),
-                    TextButton(onPressed: _prepareIdentity, child: const Text('Réessayer')),
-                  ]
-                  else ...[
-                    const Text('Mon code à partager :'),
-                    const SizedBox(height: 4),
-                    SelectableText(_pairingCode ?? '—', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 3)),
-                    const SizedBox(height: 14),
-                    TextField(enabled: !_connecting, controller: _codeController, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(labelText: 'Code d’un proche', border: OutlineInputBorder())),
-                    const SizedBox(height: 10),
-                    FilledButton.tonalIcon(onPressed: _connecting ? null : _connectByCode, icon: const Icon(Icons.person_add_alt_1_rounded), label: const Text('Associer ce proche')),
-                  ],
-                ]))),
-                const SizedBox(height: 20),
                 if (_pairingCode != null) ...[
                   if (_offline)
                     const Text('Connexion interrompue. Affichage du dernier état connu.'),
                   if (_contacts.isEmpty)
                     const Text('Associe un proche pour lui envoyer un signe.')
                   else ...[
-                    const Text('Choisis le duo dont vous avez vérifié ensemble le numéro.'),
-                    Wrap(spacing: 8, children: [
-                      for (final contact in _contacts)
-                        ChoiceChip(
-                          label: Text('Duo ${_ref(contact)}'),
-                          selected: _selected == contact.id,
-                          onSelected: _sending ? null : (selected) {
-                            setState(() {
-                              _selected = selected ? contact.id : null;
-                              _result = null;
-                            });
-                          },
+                    Text('Mes proches', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)),
+                    const Text('Choisis qui recevra ton signe.'),
+                    for (final contact in _contacts)
+                      Row(children: [
+                        Expanded(child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: ChoiceChip(
+                            label: Text(_name(contact), overflow: TextOverflow.ellipsis),
+                            selected: _selected == contact.id,
+                            onSelected: _sending ? null : (selected) {
+                              setState(() {
+                                _selected = selected ? contact.id : null;
+                                _result = null;
+                              });
+                            },
+                          ),
+                        )),
+                        IconButton(
+                          tooltip: 'Nommer le duo ${_ref(contact)}',
+                          onPressed: _sending ? null : () => _rename(contact),
+                          icon: const Icon(Icons.edit_outlined),
                         ),
-                    ]),
+                      ]),
+                    const SizedBox(height: 8),
                     FilledButton.icon(
                       onPressed: _selected == null || _sending || _offline ? null : _markHere,
                       icon: const Icon(Icons.favorite_rounded),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 56),
+                        backgroundColor: const Color(0xFFB82235),
+                        foregroundColor: Colors.white,
+                      ),
                       label: Text(_sending ? 'Envoi…' : 'Je suis là'),
                     ),
                     if (_result != null) Text(_result!, textAlign: TextAlign.center),
@@ -276,6 +351,25 @@ class _HomeScreenState extends State<HomeScreen> {
                   const Text('Actualisation toutes les 10 secondes quand TesOu est ouvert.'),
                   const SizedBox(height: 20),
                 ],
+                Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text('Associer un proche', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 8),
+                  if (_loading) const LinearProgressIndicator()
+                  else if (_error != null) ...[
+                    Text(_error!),
+                    TextButton(onPressed: _prepareIdentity, child: const Text('Réessayer')),
+                  ]
+                  else ...[
+                    const Text('Mon code privé à partager avec un proche'),
+                    const SizedBox(height: 4),
+                    SelectableText(_pairingCode ?? '—', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 3)),
+                    const SizedBox(height: 14),
+                    TextField(enabled: !_connecting, controller: _codeController, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(labelText: 'Code d’un proche', border: OutlineInputBorder())),
+                    const SizedBox(height: 10),
+                    FilledButton.tonalIcon(onPressed: _connecting ? null : _connectByCode, icon: const Icon(Icons.person_add_alt_1_rounded), label: const Text('Associer ce proche')),
+                  ],
+                ]))),
+                const SizedBox(height: 20),
                 Text('Rassurer plutôt que surveiller.', textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
               ]),
             ),
@@ -289,7 +383,7 @@ class _HomeScreenState extends State<HomeScreen> {
 class _BalloonMascot extends StatelessWidget {
   const _BalloonMascot();
   @override
-  Widget build(BuildContext context) => Semantics(label: 'Ballon rouge, mascotte de TesOu', image: true, child: SizedBox(width: 68, height: 92, child: CustomPaint(painter: _BalloonPainter())));
+  Widget build(BuildContext context) => Semantics(label: 'Ballon rouge, mascotte de TesOu', image: true, child: SizedBox(width: 80, height: 109, child: CustomPaint(painter: _BalloonPainter())));
 }
 
 class _BalloonPainter extends CustomPainter {
@@ -298,6 +392,16 @@ class _BalloonPainter extends CustomPainter {
     final scaleX = size.width / 128;
     final scaleY = size.height / 174;
     canvas.save(); canvas.scale(scaleX, scaleY);
+    final ink = Paint()
+      ..color = const Color(0xFF29252A)
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(const Offset(5, 28), const Offset(-6, 21), ink);
+    canvas.drawLine(const Offset(16, 13), const Offset(11, 2), ink);
+    canvas.drawCircle(const Offset(0, 43), 3, ink);
+    canvas.drawCircle(const Offset(117, 106), 4, ink);
+    canvas.drawCircle(const Offset(126, 112), 2, ink);
+    canvas.drawOval(const Rect.fromLTWH(16, 4, 102, 114), ink);
     final balloonPaint = Paint()..color = const Color(0xFFD64045);
     final highlightPaint = Paint()..color = Colors.white.withValues(alpha: 0.65)..style = PaintingStyle.stroke..strokeWidth = 6..strokeCap = StrokeCap.round;
     final stringPaint = Paint()..color = const Color(0xFF625B61)..style = PaintingStyle.stroke..strokeWidth = 2.5;

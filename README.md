@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.5.1 en cours de test utilise Supabase pour créer une identité
+La version 0.6.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -29,6 +29,8 @@ position GPS n’est collectée. La réception nécessite d’ouvrir TesOu.
    vérifier le numéro et l’heure du signe sur le second puis inverser les rôles.
 5. Fermer puis rouvrir TesOu pour vérifier la persistance du dernier signe.
    Cette version de test ne fournit aucune notification en arrière-plan.
+
+Le crayon permet de nommer chaque duo sur le téléphone. Vider le champ rétablit le numéro. Le paquet `shared_preferences` conserve ces libellés entre les lancements sans les envoyer à Supabase.
 
 ## Prérequis
 
