@@ -8,9 +8,22 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-Le dépôt contient uniquement les fondations Flutter et un écran d’accueil de
-démonstration. L’authentification, la géolocalisation, les notifications, les
-groupes et tout backend sont volontairement absents.
+La version 0.5 en cours de test utilise Supabase pour créer une identité
+anonyme sur chaque installation et associer deux proches par code.
+La connexion nécessite le service TesOu, la table `profiles` et la fonction
+`connect_by_code`. Les tests Flutter utilisent une identité simulée.
+
+Le bouton « Je suis là » est un essai local. Il ne prévient personne.
+Aucune position GPS n’est collectée.
+
+### Vérification sur deux appareils Android
+
+1. Installer le même APK de test sur deux appareils connectés à Internet.
+2. Vérifier que chacun reçoit son propre code et que les codes diffèrent.
+3. Avec l’accord des deux personnes, saisir le code du second sur le premier
+   et appuyer sur « Associer ce proche ». Vérifier la confirmation.
+4. Essayer « Je suis là » et vérifier que le message précise qu’il n’y a
+   aucun envoi. Ne pas utiliser cette version pour signaler une arrivée réelle.
 
 ## Prérequis
 

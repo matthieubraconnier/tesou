@@ -1,39 +1,72 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tesou/app/tesou_app.dart';
+import 'package:tesou/features/home/home_screen.dart';
+
+class FakeIdentity implements TesouIdentity {
+  bool offline = false;
+  final requests = <String>[];
+
+  @override
+  Future<String> loadCode() async {
+    if (offline) throw StateError('Hors ligne');
+    return 'ABC123';
+  }
+
+  @override
+  Future<void> connect(String code) async {
+    requests.add(code);
+    if (code != 'DEF456') throw StateError('Code inconnu');
+  }
+}
 
 void main() {
-  testWidgets('affiche le nouvel accueil et les actions principales', (tester) async {
-    await tester.pumpWidget(const TesouApp());
-
-    expect(find.text('T’es où ?'), findsWidgets);
-    expect(find.text('Je suis là.'), findsOneWidget);
-    expect(find.text('Tout va bien'), findsWidgets);
-    expect(find.text('Mes proches'), findsOneWidget);
-    expect(find.text('Famille'), findsOneWidget);
-    expect(find.text('Amis'), findsOneWidget);
-    expect(find.text('Je pars'), findsOneWidget);
-    expect(find.text('Coucou'), findsOneWidget);
-    expect(find.text('Rassurer plutôt que surveiller.'), findsOneWidget);
+  late FakeIdentity identity;
+  setUp(() {
+    identity = FakeIdentity();
   });
 
-  testWidgets('Je suis là enregistre un signe immédiatement', (tester) async {
-    await tester.pumpWidget(const TesouApp());
+  Future<void> open(WidgetTester tester) async {
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(identity: identity)));
+    await tester.pumpAndSettle();
+  }
 
-    expect(find.text('Donner un signe à mes proches'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Je suis là'));
-    await tester.pump();
+  Future<void> tap(WidgetTester tester, String label) async {
+    final target = find.text(label);
+    await tester.ensureVisible(target);
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
 
-    expect(find.text('Signalé à l’instant'), findsOneWidget);
-    expect(find.text('C’est envoyé : tu es là.'), findsOneWidget);
+  testWidgets('affiche le code et associe un proche', (tester) async {
+    await open(tester);
+    expect(find.byWidgetPredicate((w) => w is SelectableText && w.data == 'ABC123'), findsOneWidget);
+    await tap(tester, 'Associer ce proche');
+    expect(identity.requests, isEmpty);
+    await tester.enterText(find.byType(TextField), ' DEF456 ');
+    await tap(tester, 'Associer ce proche');
+    expect(identity.requests, ['DEF456']);
+    expect(find.text('Proche associé avec succès.'), findsOneWidget);
+    expect(find.text(' DEF456 '), findsNothing);
   });
 
-  testWidgets('annonce une fonction à venir au clic', (tester) async {
-    await tester.pumpWidget(const TesouApp());
+  testWidgets('garde le code en cas de refus', (tester) async {
+    await open(tester);
+    await tester.enterText(find.byType(TextField), 'INCONNU');
+    await tap(tester, 'Associer ce proche');
+    expect(find.text('INCONNU'), findsOneWidget);
+    expect(find.textContaining('Code introuvable'), findsOneWidget);
+  });
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Coucou'));
-    await tester.pump();
-
-    expect(find.text('Coucou — fonction bientôt disponible'), findsOneWidget);
+  testWidgets('hors ligne, le signe reste explicitement local', (tester) async {
+    identity.offline = true;
+    await open(tester);
+    expect(find.textContaining('Connexion TesOu impossible'), findsOneWidget);
+    expect(find.text('Associer ce proche'), findsNothing);
+    await tap(tester, 'Je suis là');
+    expect(find.text('Testé à l’instant'), findsOneWidget);
+    expect(find.textContaining('Aucun signe envoyé'), findsOneWidget);
+    await tester.pump(const Duration(minutes: 1));
+    expect(find.text('Testé il y a 1 min'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
