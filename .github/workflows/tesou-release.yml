@@ -29,8 +29,15 @@ jobs:
           TESOU_SIGNING_B64: ${{ secrets.TESOU_SIGNING_B64 }}
           TESOU_CERT_SHA256: ${{ vars.TESOU_CERT_SHA256 }}
         run: bash scripts/sign-android.sh build/app/outputs/flutter-apk/app-release.apk TesOu.apk
+      - name: Validate release and generate checksum
+        run: |
+          bash scripts/check-release.sh TesOu.apk "$((1000 + GITHUB_RUN_NUMBER))"
+          sha256sum TesOu.apk > TesOu.apk.sha256
+          sha256sum --check TesOu.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: TesOu-signed
-          path: TesOu.apk
+          path: |
+            TesOu.apk
+            TesOu.apk.sha256
           if-no-files-found: error

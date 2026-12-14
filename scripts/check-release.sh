@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Validate metadata on the exact signed file about to be distributed.
+set -euo pipefail
+apk=${1:?APK required}
+build=${2:?Build number required}
+[[ "$build" =~ ^[1-9][0-9]*$ ]]
+tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+report=$(mktemp)
+trap 'rm -f "$report"' EXIT
+"$tools/aapt" dump badging "$apk" > "$report"
+grep -Fq "package: name='fr.tesou.tesou' versionCode='$build' " "$report"
+if grep -q '^application-debuggable' "$report"; then
+  echo 'Debug build rejected' >&2
+  exit 1
+fi
+grep -Fq "uses-permission: name='android.permission.INTERNET'" "$report"
+grep -Fq "uses-permission: name='android.permission.POST_NOTIFICATIONS'" "$report"
+if grep -Eq 'android.permission.ACCESS_(FINE|COARSE|BACKGROUND)_LOCATION' "$report"; then
+  echo 'Unexpected location permission' >&2
+  exit 1
+fi
+"$tools/apksigner" verify "$apk"
+echo "Verified Android release $build"

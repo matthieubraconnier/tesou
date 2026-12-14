@@ -170,6 +170,11 @@ jobs:
           for n in 1001 1002; do
             flutter build apk --release --build-number="$n"
             bash scripts/sign-android.sh build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/release-$n.apk"
+            bash scripts/check-release.sh "$RUNNER_TEMP/release-$n.apk" "$n"
+            if bash scripts/check-release.sh "$RUNNER_TEMP/release-$n.apk" 999; then
+              echo 'Wrong version accepted' >&2
+              exit 1
+            fi
           done
       - name: Enable emulator acceleration
         run: sudo chmod 666 /dev/kvm
