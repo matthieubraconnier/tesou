@@ -85,6 +85,48 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('la question part seulement vers le duo choisi', (tester) async {
+    await open(tester);
+    final ask = find.byKey(const ValueKey('ask-where'));
+    await tester.ensureVisible(ask);
+    await tester.tap(ask);
+    expect(identity.sent, isEmpty);
+    await tap(tester, 'Duo ABCDEF34');
+    await tester.ensureVisible(ask);
+    await tester.tap(ask);
+    await tester.pumpAndSettle();
+    expect(identity.sent, ['C']);
+    expect(identity.signs, [Sign.question]);
+    expect(identity.trips, isEmpty);
+  });
+
+  for (final reply in Sign.answers) {
+    testWidgets('réponse volontaire au bon duo : ${reply.label}', (tester) async {
+      identity.latest = (peer: 'B', sign: Sign.question, sent: DateTime(2026, 12, 14));
+      await open(tester);
+      await tap(tester, 'Répondre à Duo ABCDEF12');
+      await tap(tester, 'Pas maintenant');
+      expect(identity.sent, isEmpty);
+      await tap(tester, 'Répondre à Duo ABCDEF12');
+      await tester.tap(find.widgetWithText(ListTile, reply.label));
+      await tester.pumpAndSettle();
+      expect(identity.sent, ['B']);
+      expect(identity.signs, [reply]);
+      expect(identity.trips, isEmpty);
+    });
+  }
+
+  testWidgets('une demande remplacée pendant le choix ne déclenche aucun envoi', (tester) async {
+    identity.latest = (peer: 'B', sign: Sign.question, sent: DateTime(2026, 12, 14));
+    await open(tester);
+    await tap(tester, 'Répondre à Duo ABCDEF12');
+    identity.latest = (peer: 'B', sign: Sign.hello, sent: DateTime(2026, 12, 15));
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    await tap(tester, 'À la maison');
+    expect(identity.sent, isEmpty);
+  });
+
   testWidgets('un double appui pendant un envoi ne crée pas de doublon', (tester) async {
     identity.pending = Completer<void>();
     await open(tester);
@@ -113,10 +155,10 @@ void main() {
     ));
     await tester.pumpAndSettle();
     await tap(tester, 'Duo ABCDEF12');
-    for (final sign in Sign.values) {
+    for (final sign in Sign.quick) {
       await tap(tester, sign.label);
     }
-    expect(identity.signs, Sign.values);
+    expect(identity.signs, Sign.quick);
     await tap(tester, 'Voir le journal');
     expect(find.text('Moi · Bien arrivé'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -293,7 +335,7 @@ void main() {
     expect(find.textContaining('« Je suis là » envoyé'), findsNothing);
   });
 
-  for (final sign in Sign.values) {
+  for (final sign in Sign.quick) {
     testWidgets('envoi et réception de ${sign.label}', (tester) async {
       await open(tester);
       await tap(tester, 'Duo ABCDEF12');

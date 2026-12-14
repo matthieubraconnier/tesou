@@ -12,7 +12,14 @@ enum Sign {
   hello('hello', 'Coucou', Icons.waving_hand_rounded, Color(0xFFFFCF68)),
   here('here', 'Je suis là', Icons.favorite_rounded, Color(0xFFFFA89F)),
   leaving('leaving', 'Je pars', Icons.directions_walk_rounded, Color(0xFFA8D9FF)),
-  arrived('arrived', 'Bien arrivé', Icons.home_rounded, Color(0xFF96E4C8));
+  arrived('arrived', 'Bien arrivé', Icons.home_rounded, Color(0xFF96E4C8)),
+  question('where_are_you', 'T’es où ?', Icons.help_outline_rounded, Color(0xFFFFCF68)),
+  home('at_home', 'À la maison', Icons.home_rounded, Color(0xFF96E4C8)),
+  school('at_school', 'À l’école', Icons.school_rounded, Color(0xFFFFCF68)),
+  onWay('on_my_way', 'Je suis en chemin', Icons.directions_walk_rounded, Color(0xFFA8D9FF));
+
+  static const quick = [hello, here, leaving, arrived];
+  static const answers = [here, home, school, onWay];
 
   const Sign(this.wire, this.label, this.icon, this.tint);
   final String wire;
@@ -64,7 +71,7 @@ class TesouIdentity {
   }
 
   Future<Inbox> refresh() async {
-    final rows = await _db.rpc<List<dynamic>>('duo_summary');
+    final rows = await _db.rpc<List<dynamic>>('duo_summary_v2');
     final contacts = <Contact>[];
     final latest = <String, Received>{};
     final incoming = <String, Received>{};
@@ -419,6 +426,39 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _answer(Contact sender, Received question) async {
+    final answer = await showModalBottomSheet<Sign>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => SafeArea(child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Répondre à ${_name(sender)}', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          const Text('Choisis un message si tu le souhaites. Aucune position GPS n’est envoyée.'),
+          for (final sign in Sign.answers)
+            ListTile(
+              leading: Icon(sign.icon),
+              title: Text(sign.label),
+              onTap: () => Navigator.pop(context, sign),
+            ),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Pas maintenant')),
+        ]),
+      )),
+    );
+    if (!mounted || answer == null) return;
+    if (_offline || _sending || _latest[sender.peer] != question ||
+        !_contacts.contains(sender) || (_recipient != null && _recipient != sender)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('La situation a changé. Aucun message envoyé. Vérifie ton duo.'),
+      ));
+      return;
+    }
+    setState(() => _selected = sender.id);
+    await _send(answer);
+  }
+
   Widget _lastSign() {
     final recipient = _recipient;
     final message = recipient == null
@@ -452,6 +492,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   Text(stamp(date), style: const TextStyle(color: Colors.white, fontSize: 15)),
                 ])),
               ])),
+        if (message != null && message.sign == Sign.question && from != null)
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFCF68), foregroundColor: _ink),
+            onPressed: _sending || _offline ? null : () => _answer(from, message),
+            child: Text('Répondre à ${_name(from)}'),
+          ),
         if (recipient != null) ...[
           const Divider(color: Colors.white38, height: 16),
           TextButton(
@@ -605,12 +651,25 @@ class _HomeScreenState extends State<HomeScreen> {
                     else
                       const Text('Choisis qui recevra ton signe.'),
                     const SizedBox(height: 10),
+                    FilledButton.icon(
+                      key: const ValueKey('ask-where'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _ink, foregroundColor: Colors.white,
+                        minimumSize: const Size(0, 52),
+                        textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+                      ),
+                      icon: const Icon(Icons.help_outline_rounded, color: Color(0xFFFFCF68)),
+                      label: const Text('T’es où ?'),
+                      onPressed: _recipient == null || _sending || _offline
+                          ? null : () => _send(Sign.question),
+                    ),
+                    const SizedBox(height: 12),
                     LayoutBuilder(builder: (context, box) {
                       final large = MediaQuery.textScalerOf(context).scale(16) > 21;
                       final width = large || box.maxWidth < 270
                           ? box.maxWidth : (box.maxWidth - 12) / 2;
                       return Wrap(spacing: 12, runSpacing: 12, children: [
-                        for (final sign in Sign.values)
+                        for (final sign in Sign.quick)
                           SizedBox(
                             width: width,
                             child: FilledButton(

@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.17.0 en cours de test utilise Supabase pour créer une identité
+La version 0.18.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -172,3 +172,7 @@ La désactivation des notifications est mémorisée avant le retrait du jeton. S
 ## Version 0.17
 
 La page de secours active la protection des captures Android. Le code affiché se masque à la perte de focus. Android 13 et ultérieur reçoit aussi la consigne de masquer l’aperçu de TesOu dans les applications récentes. Le presse-papiers reste sous le contrôle du téléphone.
+
+## Version 0.18
+
+Les deux appareils doivent disposer de la version 0.18 pour échanger les nouveaux signes. Choisir un duo puis « T’es où ? ». La réponse est facultative. Les lieux sont des messages choisis manuellement, sans coordonnées GPS. L’alerte sur écran verrouillé reste générique. Appliquer where_types puis where_signs avant le déploiement. La fonction duo_summary historique reste inchangée.

@@ -15,7 +15,7 @@ class _Preview implements TesouIdentity {
     return (
       code: 'DEMO',
       contacts: [(id: 'aaaaaaaa', peer: 'a'), (id: 'bbbbbbbb', peer: 'b'), (id: 'cccccccc', peer: 'c')],
-      latest: {'a': (peer: 'a', sign: Sign.arrived, sent: DateTime(now.year, now.month, now.day, 17, 38))},
+      latest: {'a': (peer: 'a', sign: Sign.question, sent: DateTime(now.year, now.month, now.day, 17, 38))},
       incoming: <String, Received>{},
       outgoing: <String, Received>{},
     );

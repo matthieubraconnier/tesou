@@ -10,7 +10,7 @@ insert into public.push_devices(user_id,token) values(b,tok);
 perform set_config('request.jwt.claim.sub',a::text,true);
 perform public.connect_by_code(pairing);
 if exists(select from public.push_devices where user_id=b) or has_function_privilege('authenticated','public.claim_here_push(uuid,uuid)','execute') then raise exception 'privacy';end if;
-foreach kind in array array['here','leaving','hello','arrived']::public.tesou_signal_type[] loop
+foreach kind in array array['here','leaving','hello','arrived','where_are_you','at_home','at_school','on_my_way']::public.tesou_signal_type[] loop
 reset role;
 set local role authenticated;
 insert into public.signals(sender_id,recipient_id,type) values(a,b,kind) returning id into sig;
