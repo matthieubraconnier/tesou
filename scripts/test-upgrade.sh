@@ -37,17 +37,35 @@ sleep 14
 adb shell pidof "$pkg"
 adb exec-out screencap -p > "$RUNNER_TEMP/accueil.png"
 # The demo opens the recovery page without requesting any secret.
-protected() {
-  adb shell dumpsys window windows > "$RUNNER_TEMP/flags.txt"
-  grep -A 14 'Window .*fr.tesou.tesou/.MainActivity.*}:' "$RUNNER_TEMP/flags.txt" | grep -w SECURE
+# Only examine the center of the image, away from system bars.
+visible() {
+  python3 - "$1" <<'PY'
+from PIL import Image, ImageStat
+import sys
+im = Image.open(sys.argv[1]).convert('L')
+w,h = im.size
+brightness = ImageStat.Stat(im.crop((w//8,h//5,7*w//8,4*h//5))).mean[0]
+print("Mean screenshot luminance", round(brightness))
+sys.exit(0 if brightness > 100 else 1 if brightness < 5 else 2)
+PY
 }
-for attempt in {1..35}; do
-  if protected; then break; fi
-  sleep 1
+visible "$RUNNER_TEMP/accueil.png"
+for attempt in {1..30}; do
+  adb exec-out screencap -p > "$RUNNER_TEMP/protected.png"
+  if visible "$RUNNER_TEMP/protected.png"; then sleep 1
+  elif [[ $? == 1 ]]; then break
+  else exit 1
+  fi
 done
-protected
+adb shell dumpsys window windows > "$RUNNER_TEMP/flags.txt"
+grep -E 'MainActivity| SECURE' "$RUNNER_TEMP/flags.txt" | head -20 || true
+if visible "$RUNNER_TEMP/protected.png"; then exit 1
+elif [[ $? != 1 ]]; then exit 1
+fi
+adb shell pidof "$pkg"
 adb shell input keyevent BACK
 sleep 3
-if protected; then echo 'Recovery capture protection stayed active' >&2; exit 1; fi
 adb shell pidof "$pkg"
+adb exec-out screencap -p > "$RUNNER_TEMP/returned.png"
+visible "$RUNNER_TEMP/returned.png"
 echo 'Secure window verified on recovery and released on exit'
