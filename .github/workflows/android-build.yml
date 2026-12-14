@@ -55,6 +55,17 @@ jobs:
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
 
+      - name: Verify signing on the Flutter APK
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.p12" -storetype PKCS12 -keyalg RSA -dname CN=Disposable -alias demo -storepass disposable -validity 365
+          export TESOU_SIGNING_B64="disposable:$(base64 -w0 "$RUNNER_TEMP/test.p12")"
+          export TESOU_CERT_SHA256="$(keytool -exportcert -alias demo -keystore "$RUNNER_TEMP/test.p12" -storepass disposable | sha256sum | cut -d' ' -f1)"
+          bash scripts/sign-android.sh build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/check.apk"
+
+  signing-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - name: Test update signing with disposable certificates
         run: |
           set -euo pipefail
@@ -64,7 +75,11 @@ jobs:
           export TESOU_CERT_SHA256
           export ANDROID_HOME
           export TESOU_SIGNING_B64
-          apk=build/app/outputs/flutter-apk/app-debug.apk
+          apk="$demo/test.apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          platform=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.tesou.tesou"><uses-sdk android:minSdkVersion="24"/><application/></manifest>' > "$demo/AndroidManifest.xml"
+          "$tools/aapt2" link -I "$platform" --manifest "$demo/AndroidManifest.xml" -o "$apk"
           for n in one two; do
             keytool -genkeypair -keystore "$demo/$n.p12" -storetype PKCS12 -keyalg RSA -keysize 3072 -dname CN=Disposable -alias demo -storepass disposable -validity 365
             TESOU_SIGNING_B64="disposable:$(base64 -w0 "$demo/$n.p12")"
