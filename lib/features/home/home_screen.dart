@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:tesou/features/home/notifications.dart';
+import 'package:tesou/features/home/recovery.dart';
 
 enum Sign {
   hello('hello', 'Coucou', Icons.waving_hand_rounded, Color(0xFFFFCF68)),
@@ -23,7 +24,7 @@ enum Sign {
 
 typedef Contact = ({String id, String peer});
 typedef Received = ({String peer, DateTime sent, Sign sign});
-typedef Inbox = ({List<Contact> contacts, Received? latest});
+typedef Inbox = ({String? code, List<Contact> contacts, Received? latest});
 
 class TesouIdentity {
   SupabaseClient get _db => Supabase.instance.client;
@@ -63,6 +64,7 @@ class TesouIdentity {
         .eq('recipient_id', me).inFilter('type', Sign.values.map((s) => s.wire).toList())
         .order('sent_at', ascending: false).limit(1).maybeSingle();
     return (
+      code: await loadCode(),
       contacts: contacts,
       latest: row == null ? null : (
         sign: Sign.decode(row['type'] as String),
@@ -187,6 +189,11 @@ class _HomeScreenState extends State<HomeScreen> {
           final name = prefs.getString(_key(contact));
           if (name != null) _names[contact.id] = name;
         }
+        if (inbox.code != null && inbox.code != _pairingCode) {
+          _selected = null;
+          _result = null;
+          _pairingCode = inbox.code;
+        }
         _offline = false;
         _contacts = inbox.contacts;
         _latest = inbox.latest;
@@ -245,6 +252,24 @@ class _HomeScreenState extends State<HomeScreen> {
         _loading = false;
       });
     }
+  }
+
+  Future<void> _recovery() async {
+    final restored = await Navigator.push<String>(context, MaterialPageRoute(
+      builder: (_) => RecoveryPage(canRestore: _contacts.isEmpty && _latest == null),
+    ));
+    if (!mounted) return;
+    if (restored != null) {
+      setState(() {
+        _selected = null;
+        _result = null;
+        _pairingCode = restored;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Transfert réussi. Crée un nouveau code de secours.'),
+      ));
+    }
+    await _prepareIdentity();
   }
 
   Future<void> _connectByCode() async {
@@ -432,6 +457,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ]))),
                 const SizedBox(height: 20),
+                if (_pairingCode != null)
+                  TextButton.icon(
+                    onPressed: _connecting || _sending ? null : _recovery,
+                    icon: const Icon(Icons.key_rounded),
+                    label: const Text('Code de secours'),
+                  ),
                 if (supportsPush && _pairingCode != null && widget.identity == null)
                   const NotificationSettings(),
                 Text('Rassurer plutôt que surveiller.', textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),

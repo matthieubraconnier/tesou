@@ -11,6 +11,7 @@ class FakeIdentity implements TesouIdentity {
 
   @override
   Future<Inbox> refresh() async => (
+    code: null,
     contacts: [(id: 'abcdef12', peer: 'B'), (id: 'abcdef34', peer: 'C')],
     latest: latest,
   );

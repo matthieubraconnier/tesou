@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.7.0 en cours de test utilise Supabase pour créer une identité
+La version 0.8.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -93,3 +93,13 @@ Une clé de signature ne restaure aucune session perdue.
 5. Pour la recette, installer deux builds signés successifs sur un appareil
    de test sans désinstallation. Vérifier le code, les duos, les surnoms et
    la réception des notifications. Ne pas remplacer un certificat perdu.
+
+## Transfert facultatif
+
+Créer un code de secours dans la version 0.8 avant toute désinstallation.
+Ce secret est valable une seule fois et sa régénération invalide le précédent.
+Le saisir sur une installation vierge, avant toute nouvelle association ou
+création de code de secours. Le serveur transfère les relations et les signes
+vers le nouveau profil anonyme et retire le jeton de notification précédent.
+Les surnoms locaux ne suivent pas. Le transfert ne supprime pas les données
+locales d’un téléphone perdu. Les versions antérieures ne génèrent pas de code.
