@@ -35,4 +35,54 @@ void main() {
     expect(find.textContaining('40 caractères'), findsOneWidget);
     expect(find.text('Confirmer'), findsNothing);
   });
+
+  Future<void> create(WidgetTester tester) async {
+    await tester.pumpWidget(MaterialApp(home: Builder(
+      builder: (context) => Scaffold(body: TextButton(
+        onPressed: () => Navigator.push<String>(context, MaterialPageRoute(
+          builder: (_) => RecoveryPage(canRestore: false, issue: () async => key),
+        )),
+        child: const Text('Ouvrir'),
+      )),
+    )));
+    for (final label in ['Ouvrir', 'Créer mon code de secours', 'Confirmer']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+  }
+
+  testWidgets('la copie est comparée localement sans transfert', (tester) async {
+    await create(tester);
+    await tester.tap(find.text('Vérifier ma copie'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectableText), findsNothing);
+    await tester.enterText(find.byType(TextField), '0${key.substring(1)}');
+    await tester.tap(find.text('Comparer'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ne correspond pas'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'abcde- ${key.substring(5)}');
+    await tester.tap(find.text('Comparer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ouvrir'), findsOneWidget);
+    expect(find.textContaining('Copie identique'), findsOneWidget);
+  });
+
+  testWidgets('retour conserve le code avant confirmation', (tester) async {
+    await create(tester);
+    await tester.tap(find.text('Vérifier ma copie'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectableText), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rester'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectableText), findsOneWidget);
+    await tester.tap(find.text('Quitter sans vérifier'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quitter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ouvrir'), findsOneWidget);
+  });
 }

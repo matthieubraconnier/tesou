@@ -21,6 +21,47 @@ class _RecoveryPageState extends State<RecoveryPage> {
   bool _busy = false;
   String? _error;
   String? _secret;
+  bool _checking = false;
+
+  void _showCheck(bool enabled) {
+    _input.clear();
+    setState(() {
+      _checking = enabled;
+      _error = null;
+    });
+  }
+
+  void _verify() {
+    if (normalizeRecovery(_input.text) != normalizeRecovery(_secret!)) {
+      setState(() => _error = 'La copie ne correspond pas. Vérifie les 40 caractères.');
+      return;
+    }
+    _input.clear();
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('Copie identique. Garde-la en lieu sûr.'),
+    ));
+    Navigator.pop(context);
+  }
+
+  Future<void> _leave() async {
+    if (_busy || _secret == null) return;
+    if (_checking) {
+      _showCheck(false);
+      return;
+    }
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Quitter sans vérifier la copie ?'),
+        content: const Text('Tu ne pourras plus afficher ce code.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Rester')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Quitter')),
+        ],
+      ),
+    );
+    if (mounted && leave == true) Navigator.pop(context);
+  }
 
   @override
   void dispose() {
@@ -88,7 +129,10 @@ class _RecoveryPageState extends State<RecoveryPage> {
   Widget build(BuildContext context) {
     final title = Theme.of(context).textTheme.titleLarge;
     return PopScope(
-      canPop: !_busy,
+      canPop: !_busy && _secret == null,
+      onPopInvokedWithResult: (popped, result) {
+        if (!popped) _leave();
+      },
       child: Scaffold(
         appBar: AppBar(title: const Text('Code de secours')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
@@ -97,17 +141,32 @@ class _RecoveryPageState extends State<RecoveryPage> {
           const Text('Ce code secret récupère tes proches, ton code de partage et tes signes. '
               'Les surnoms et les réglages de notification restent sur le téléphone.'),
           const SizedBox(height: 16),
-          if (_secret != null) ...[
+          if (_checking) ...[
+            Text('Vérifier ma copie', style: title),
+            const Text('Colle le code sauvegardé dans ton gestionnaire de mots de passe. '
+                'La comparaison se fait sur ce téléphone sans utiliser le code.'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _input,
+              obscureText: true,
+              enableSuggestions: false,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'Ma copie', border: OutlineInputBorder()),
+            ),
+            FilledButton(onPressed: _verify, child: const Text('Comparer')),
+            TextButton(onPressed: () => _showCheck(false), child: const Text('Revoir le code')),
+          ] else if (_secret != null) ...[
             const Text('Enregistre ce code dans ton gestionnaire de mots de passe. '
                 'Il ne sera plus affiché après fermeture. Ne le partage jamais.'),
             const SizedBox(height: 16),
             SelectableText(_secret!, style: const TextStyle(
                 fontSize: 20, fontFamily: 'monospace', fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
-            FilledButton(onPressed: () => Navigator.pop(context), child: const Text('J’ai gardé mon code')),
+            FilledButton(onPressed: () => _showCheck(true), child: const Text('Vérifier ma copie')),
+            TextButton(onPressed: _leave, child: const Text('Quitter sans vérifier')),
           ] else ...[
             if (widget.canRestore) ...[
-              Text('Je change de téléphone', style: title),
+              Text('Je réinstalle TesOu ou je change de téléphone', style: title),
               const Text('Restaure ton profil avant de créer un nouveau code ou d’associer un proche.'),
               const SizedBox(height: 12),
               TextField(

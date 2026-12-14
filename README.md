@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.11.0 en cours de test utilise Supabase pour créer une identité
+La version 0.12.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -101,7 +101,7 @@ Une clé de signature ne restaure aucune session perdue.
 
 ## Transfert facultatif
 
-Créer un code de secours dans la version 0.8 avant toute désinstallation.
+Créer un code de secours à partir de la version 0.8 avant toute désinstallation.
 Ce secret est valable une seule fois et sa régénération invalide le précédent.
 Le saisir sur une installation vierge, avant toute nouvelle association ou
 création de code de secours. Le serveur transfère les relations et les signes
@@ -148,3 +148,7 @@ procédure. Le script demande le chemin complet de la copie de TesOu.p12
 sur un support externe chiffré. Il compare le contenu des fichiers mais ne
 peut pas garantir que le support est distinct ou chiffré. Conserver le mot
 de passe séparément. Ne transmettre ni le fichier ni le secret par messagerie.
+
+## Version 0.12
+
+Après création du code de secours, « Vérifier ma copie » compare les 40 caractères localement. La vérification ne consomme pas le code et ne garantit pas sa disponibilité future. Le retour demande confirmation avant de masquer le code.
