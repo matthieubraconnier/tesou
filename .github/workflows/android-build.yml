@@ -156,7 +156,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - name: Build and sign two release APKs with one temporary key
         run: |
           git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"

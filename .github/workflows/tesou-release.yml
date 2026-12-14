@@ -12,7 +12,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: temurin
       - name: Build and test
         run: |
