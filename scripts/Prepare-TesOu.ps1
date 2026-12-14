@@ -29,7 +29,21 @@ try {
     if ($SelfTest) {
         $env:DEMO_PASS = $password
         try {
-            & keytool -exportcert -alias tesou -storetype PKCS12 -keystore (Join-Path $folder "TesOu.p12") -storepass:env DEMO_PASS -file (Join-Path $folder "demo.der")
+            @'
+import java.io.*;
+import java.nio.file.*;
+import java.security.*;
+class Check {
+  public static void main(String[] args) throws Exception {
+    char[] pw = System.getenv("DEMO_PASS").toCharArray();
+    KeyStore ks = KeyStore.getInstance(new File(args[0]), pw);
+    String alias = ks.aliases().nextElement();
+    if (!(ks.getKey(alias,pw) instanceof PrivateKey)) throw new Exception("Missing private key");
+    Files.write(Path.of(args[1]),ks.getCertificate(alias).getEncoded());
+  }
+}
+'@ | Set-Content -Encoding Ascii (Join-Path $folder 'Check.java')
+            & java (Join-Path $folder 'Check.java') (Join-Path $folder 'TesOu.p12') (Join-Path $folder 'demo.der')
             if ($LASTEXITCODE -ne 0) { throw "Java import failed" }
             if ((Get-FileHash (Join-Path $folder "demo.der")).Hash -ne $fingerprint) { throw "Wrong fingerprint" }
         } finally {
