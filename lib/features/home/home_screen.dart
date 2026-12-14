@@ -139,9 +139,11 @@ class _HomeScreenState extends State<HomeScreen> {
         _result = null;
       });
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Impossible de conserver ce prénom.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Impossible de conserver ce prénom.")),
+        );
+      }
     }
   }
 

@@ -77,6 +77,8 @@ void main() {
     expect(find.byWidgetPredicate((w) => w is SelectableText && w.data == 'ABC123'), findsOneWidget);
     await tap(tester, 'Associer ce proche');
     expect(identity.requests, isEmpty);
+    await tester.ensureVisible(find.byType(TextField));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), ' DEF456 ');
     await tap(tester, 'Associer ce proche');
     expect(identity.requests, ['DEF456']);
@@ -86,6 +88,8 @@ void main() {
 
   testWidgets('garde le code en cas de refus', (tester) async {
     await open(tester);
+    await tester.ensureVisible(find.byType(TextField));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'INCONNU');
     await tap(tester, 'Associer ce proche');
     expect(find.text('INCONNU'), findsOneWidget);
