@@ -129,3 +129,17 @@ jobs:
       - name: Verify that Java can read a disposable Windows signing key
         shell: powershell
         run: ./scripts/Prepare-TesOu.ps1 -SelfTest
+      - name: Test cancellation and package Windows helper
+        shell: powershell
+        run: |
+          'N' | cmd.exe /d /c scripts\TesOu.cmd
+          if ($LASTEXITCODE -ne 0) { throw 'Cancel failed' }
+          if (Test-Path "$env:LOCALAPPDATA/TesOu-Signature") { throw 'Unexpected key creation' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TesOu-Windows
+          path: |
+            scripts/TesOu.cmd
+            scripts/Prepare-TesOu.ps1
+            scripts/LIRE-MOI.txt
+          if-no-files-found: error

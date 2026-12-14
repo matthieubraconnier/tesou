@@ -1,0 +1,16 @@
+TesOu - sauvegarde locale de la signature Android
+
+1. Extrayez tout le ZIP sur votre PC Windows personnel.
+2. Preparez un support externe chiffre et votre gestionnaire de mots de passe.
+   Desactivez la synchronisation et l'historique du presse-papiers.
+3. Relisez le script puis double-cliquez sur TesOu.cmd et tapez O.
+4. Choisissez un dossier du support externe. La copie de TesOu.p12 est
+   controlee. Le programme ne peut pas verifier le chiffrement du support.
+5. Quand le programme le propose, appuyez sur Entree puis collez le mot de
+   passe dans le gestionnaire. Enregistrez-le et revenez au programme.
+   Appuyez sur Entree pour vider le presse-papiers.
+
+Ce lancement reste local. Ne communiquez ni le mot de passe ni TesOu.p12.
+Gardez le dossier %LOCALAPPDATA%\TesOu-Signature. En cas d'interruption,
+reprenez sur le meme PC avec le meme compte. Si Windows bloque le script,
+ne contournez pas l'avertissement. Relevez uniquement le texte de l'erreur.

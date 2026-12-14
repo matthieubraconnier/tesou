@@ -1,5 +1,5 @@
 # Windows PowerShell 5.1. GitHub via -Publish only. Run on a trusted PC.
-param([switch]$SelfTest, [switch]$Publish)
+param([switch]$SelfTest, [switch]$Publish, [switch]$ChooseBackup)
 if ($SelfTest -and $Publish) { throw "Options incompatibles" }
 $ErrorActionPreference = 'Stop'
 $folder = Join-Path $env:LOCALAPPDATA 'TesOu-Signature'
@@ -8,6 +8,28 @@ function Test-TesOuBackup([string]$Source, [string]$Copy) {
     $file = Get-Item -LiteralPath $Copy -ErrorAction Stop
     if ($file.FullName -eq $Source -or $file.PSIsContainer) { return $false }
     return (Get-FileHash -LiteralPath $Source).Hash -eq (Get-FileHash -LiteralPath $file.FullName).Hash
+}
+
+function Copy-TesOuBackup([string]$Source, [string]$Destination) {
+    if (![IO.File]::Exists($Destination)) {
+        [IO.File]::Copy($Source, $Destination, $false)
+    }
+    if (!(Test-TesOuBackup $Source $Destination)) {
+        throw 'Fichier different ou original selectionne. Aucun remplacement. Choisissez un autre dossier.'
+    }
+}
+
+function Select-TesOuBackup([string]$Source) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+    try {
+        $dialog.Description = 'Choisissez un dossier sur un support externe chiffre pour la copie de TesOu.p12.'
+        if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
+            throw 'Sauvegarde annulee. Relancez TesOu.cmd pour reprendre.'
+        }
+        $destination = Join-Path $dialog.SelectedPath 'TesOu.p12'
+        Copy-TesOuBackup $Source $destination
+    } finally { $dialog.Dispose() }
 }
 
 function Get-TesOuPlan([string[]]$Names, [string[]]$Pins, [string]$Expected) {
@@ -103,11 +125,15 @@ try {
                 if (!$blocked) { throw 'Conflict accepted' }
             }
             $copy = Join-Path $folder 'backup.p12'
-            Copy-Item -LiteralPath $keyPath -Destination $copy
+            Copy-TesOuBackup $keyPath $copy
+            Copy-TesOuBackup $keyPath $copy
             if (!(Test-TesOuBackup $keyPath $copy)) { throw 'Valid backup rejected' }
             if (Test-TesOuBackup $keyPath $keyPath) { throw 'Original accepted as backup' }
             [IO.File]::WriteAllBytes($copy, [byte[]]@(1,2))
             if (Test-TesOuBackup $keyPath $copy) { throw 'Damaged backup accepted' }
+            $blocked = $false
+            try { Copy-TesOuBackup $keyPath $copy } catch { $blocked = $true }
+            if (!$blocked -or (Get-Item $copy).Length -ne 2) { throw 'Backup overwritten' }
             @'
 import java.io.*;
 import java.nio.file.*;
@@ -133,9 +159,13 @@ class Check {
     }
     Write-Host "Empreinte publique TESOU_CERT_SHA256 = $fingerprint"
     Write-Host "Cle privee dans $folder. Conservez une copie chiffree du .p12 et le mot de passe dans votre gestionnaire."
-    Write-Host "Copiez TesOu.p12 sur un support chiffre externe. Ne partagez jamais ce fichier."
-    $backup = (Read-Host 'Collez le chemin complet de la copie de TesOu.p12').Trim().Trim('"')
-    if (!(Test-TesOuBackup $keyPath $backup)) { throw 'Copie non valide. Verifiez la sauvegarde et relancez le script.' }
+    if ($ChooseBackup) {
+        Select-TesOuBackup $keyPath
+    } else {
+        Write-Host "Copiez TesOu.p12 sur un support chiffre externe. Ne partagez jamais ce fichier."
+        $backup = (Read-Host 'Collez le chemin complet de la copie de TesOu.p12').Trim().Trim('"')
+        if (!(Test-TesOuBackup $keyPath $backup)) { throw 'Copie non valide. Verifiez la sauvegarde et relancez le script.' }
+    }
     Write-Host 'Copie verifiee. Desactivez historique et synchronisation du presse-papiers.'
     Read-Host 'Entree pour copier le mot de passe dans le presse-papiers' | Out-Null
     try {
