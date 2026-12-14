@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.16.0 en cours de test utilise Supabase pour créer une identité
+La version 0.17.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -168,3 +168,7 @@ Accueil avec initiales locales et destinataire explicite, journal intégré au d
 ## Version 0.16
 
 La désactivation des notifications est mémorisée avant le retrait du jeton. Si le réseau est indisponible, la suppression est retentée au retour dans TesOu et après une minute. Des alertes restent possibles avant confirmation.
+
+## Version 0.17
+
+La page de secours active la protection des captures Android. Le code affiché se masque à la perte de focus. Android 13 et ultérieur reçoit aussi la consigne de masquer l’aperçu de TesOu dans les applications récentes. Le presse-papiers reste sous le contrôle du téléphone.

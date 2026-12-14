@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -24,10 +28,35 @@ class _RecoveryPageState extends State<RecoveryPage> {
   String? _secret;
   bool _checking = false;
 
+  static const _privacy = MethodChannel('tesou/privacy');
+  bool _covered = false;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_protect(true));
+    _lifecycle = AppLifecycleListener(onInactive: () {
+      if (mounted && !_checking) setState(() => _covered = true);
+    });
+  }
+
+  Future<void> _protect(bool enabled) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _privacy.invokeMethod<void>('protectRecovery', enabled);
+    } on MissingPluginException {
+      // Widget tests have no native activity.
+    } on PlatformException {
+      if (mounted && enabled) setState(() => _covered = true);
+    }
+  }
+
   void _showCheck(bool enabled) {
     _input.clear();
     setState(() {
       _checking = enabled;
+      _covered = false;
       _error = null;
     });
   }
@@ -66,6 +95,8 @@ class _RecoveryPageState extends State<RecoveryPage> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
+    unawaited(_protect(false));
     _input.dispose();
     super.dispose();
   }
@@ -212,6 +243,13 @@ class _RecoveryPageState extends State<RecoveryPage> {
             ),
             FilledButton(onPressed: _verify, child: const Text('Comparer')),
             TextButton(onPressed: () => _showCheck(false), child: const Text('Revoir le code')),
+          ] else if (_secret != null && _covered) ...[
+            const Text('Ton code est masqué. Affiche-le à l’abri des regards.'),
+            FilledButton(
+              onPressed: () => setState(() => _covered = false),
+              child: const Text('Afficher mon code'),
+            ),
+            TextButton(onPressed: () => _showCheck(true), child: const Text('Vérifier ma copie')),
           ] else if (_secret != null) ...[
             const Text('Enregistre ce code dans ton gestionnaire de mots de passe. '
                 'Il ne sera plus affiché après fermeture. Ne le partage jamais.'),

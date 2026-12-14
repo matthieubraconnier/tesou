@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tesou/features/home/recovery.dart';
@@ -50,6 +51,31 @@ void main() {
       await tester.pumpAndSettle();
     }
   }
+
+  testWidgets('le code reste masqué au retour et la protection suit la page', (tester) async {
+    final calls = <Object?>[];
+    const channel = MethodChannel('tesou/privacy');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await create(tester);
+    expect(calls, [true]);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectableText), findsNothing);
+    await tester.tap(find.text('Afficher mon code'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectableText), findsOneWidget);
+    await tester.tap(find.text('Quitter sans vérifier'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quitter'));
+    await tester.pumpAndSettle();
+    expect(calls, [true, false]);
+  });
 
   testWidgets('la copie est comparée localement sans transfert', (tester) async {
     await create(tester);

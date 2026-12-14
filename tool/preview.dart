@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tesou/app/theme/tesou_theme.dart';
 import 'package:tesou/features/home/home_screen.dart';
 
+import 'package:tesou/features/home/recovery.dart';
+
 class _Preview implements TesouIdentity {
   @override
   Future<String> loadCode() async => 'DEMO';
@@ -32,7 +34,8 @@ Future<void> main() async {
   await prefs.setString('tesou.duo.aaaaaaaa', 'Léa');
   await prefs.setString('tesou.duo.bbbbbbbb', 'Papa');
   await prefs.setString('tesou.duo.cccccccc', 'Emma');
-  runApp(MaterialApp(debugShowCheckedModeBanner: false, theme: TesouTheme.light,
+  final nav = GlobalKey<NavigatorState>();
+  runApp(MaterialApp(navigatorKey: nav, debugShowCheckedModeBanner: false, theme: TesouTheme.light,
       home: HomeScreen(identity: _Preview())));
   await Future<void>.delayed(const Duration(seconds: 2));
   ChoiceChip? first;
@@ -42,4 +45,8 @@ Future<void> main() async {
   }
   visit(WidgetsBinding.instance.rootElement!);
   first!.onSelected!(true);
+  await Future<void>.delayed(const Duration(seconds: 20));
+  await nav.currentState!.push<String>(MaterialPageRoute(
+    builder: (_) => const RecoveryPage(canRestore: false),
+  ));
 }

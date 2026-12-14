@@ -36,3 +36,18 @@ adb shell am start -W -n "$pkg/.MainActivity"
 sleep 14
 adb shell pidof "$pkg"
 adb exec-out screencap -p > "$RUNNER_TEMP/accueil.png"
+# The demo opens the recovery page without requesting any secret.
+protected() {
+  adb shell dumpsys window windows > "$RUNNER_TEMP/flags.txt"
+  grep -A 14 'Window .*fr.tesou.tesou/.MainActivity.*}:' "$RUNNER_TEMP/flags.txt" | grep -w SECURE
+}
+for attempt in {1..35}; do
+  if protected; then break; fi
+  sleep 1
+done
+protected
+adb shell input keyevent BACK
+sleep 3
+if protected; then echo 'Recovery capture protection stayed active' >&2; exit 1; fi
+adb shell pidof "$pkg"
+echo 'Secure window verified on recovery and released on exit'
