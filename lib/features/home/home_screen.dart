@@ -710,7 +710,12 @@ class _JournalState extends State<_Journal> {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const Text('Journal indisponible pour le moment.'),
                 TextButton(
-                  onPressed: () => setState(() => _entries = _fetch()),
+                  onPressed: () {
+                    final request = _fetch();
+                    setState(() {
+                      _entries = request;
+                    });
+                  },
                   child: const Text('Réessayer'),
                 ),
               ]),
