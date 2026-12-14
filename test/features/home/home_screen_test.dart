@@ -26,7 +26,7 @@ void main() {
   });
 
   Future<void> open(WidgetTester tester) async {
-    await tester.pumpWidget(MaterialApp(home: HomeScreen(identity: identity)));
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(identity: identity, now: tester.binding.clock.now)));
     await tester.pumpAndSettle();
   }
 

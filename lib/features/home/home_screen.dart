@@ -30,9 +30,10 @@ class TesouIdentity {
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.identity});
+  const HomeScreen({super.key, this.identity, this.now = DateTime.now});
 
   final TesouIdentity? identity;
+  final DateTime Function() now;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -97,7 +98,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _markHere() {
-    setState(() => _lastHereAt = DateTime.now());
+    setState(() => _lastHereAt = widget.now());
     _clock ??= Timer.periodic(const Duration(seconds: 30), (_) { if (mounted) setState(() {}); });
     ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(const SnackBar(content: Text('Essai sur ce téléphone. Aucun signe envoyé.')));
   }
@@ -105,7 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String get _hereLabel {
     final sentAt = _lastHereAt;
     if (sentAt == null) return 'Essai local • aucun envoi';
-    final elapsed = DateTime.now().difference(sentAt);
+    final elapsed = widget.now().difference(sentAt);
     if (elapsed.inMinutes < 1) return 'Testé à l’instant';
     if (elapsed.inMinutes == 1) return 'Testé il y a 1 min';
     if (elapsed.inMinutes < 60) return 'Testé il y a ${elapsed.inMinutes} min';
