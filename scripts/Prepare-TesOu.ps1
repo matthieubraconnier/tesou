@@ -9,8 +9,7 @@ $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
 $rng.GetBytes($random)
 $rng.Dispose()
 $password = [Convert]::ToBase64String($random)
-$rsa = [Security.Cryptography.RSA]::Create()
-$rsa.KeySize = 3072
+$rsa = [Security.Cryptography.RSACng]::new(3072)
 try {
     $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new(
         'CN=TesOu Android', $rsa, [Security.Cryptography.HashAlgorithmName]::SHA256,
