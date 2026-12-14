@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,7 @@ class FakeIdentity implements TesouIdentity {
   final trips = <String, Received>{};
 
   final incoming = <String, Received>{};
+  Completer<void>? pending;
   bool failSend = false;
   bool failInbox = false;
 
@@ -30,6 +33,7 @@ class FakeIdentity implements TesouIdentity {
     if (failSend) throw StateError('Réseau');
     sent.add(peer);
     signs.add(sign);
+    await pending?.future;
     if (sign == Sign.leaving || sign == Sign.arrived) {
       trips[peer] = (peer: peer, sign: sign, sent: DateTime(2026, 12, 14, 15, 44));
     }
@@ -80,6 +84,43 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('un double appui pendant un envoi ne crée pas de doublon', (tester) async {
+    identity.pending = Completer<void>();
+    await open(tester);
+    await tap(tester, 'Duo ABCDEF12');
+    final button = find.text('Coucou');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.tap(button);
+    await tester.pump();
+    expect(identity.sent, ['B']);
+    identity.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(identity.signs, [Sign.hello]);
+  });
+
+  testWidgets('petit écran et texte agrandi, les quatre signes restent accessibles', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      home: MediaQuery(
+        data: const MediaQueryData(size: Size(320, 640), textScaler: TextScaler.linear(1.6)),
+        child: HomeScreen(identity: identity),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Duo ABCDEF12');
+    for (final sign in Sign.values) {
+      await tap(tester, sign.label);
+    }
+    expect(identity.signs, Sign.values);
+    await tap(tester, 'Voir le journal');
+    expect(find.text('Moi · Bien arrivé'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('journal limité au duo choisi, avec auteur et heure', (tester) async {
     await open(tester);

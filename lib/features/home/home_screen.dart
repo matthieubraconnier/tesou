@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:tesou/features/home/notifications.dart';
 import 'package:tesou/features/home/recovery.dart';
+import 'package:tesou/features/home/signal_delivery.dart';
 
 enum Sign {
   hello('hello', 'Coucou', Icons.waving_hand_rounded, Color(0xFFFFCF68)),
@@ -116,12 +117,21 @@ class TesouIdentity {
   }
 
   Future<void> sendSign(String peer, Sign sign) async {
-    final signal = await _db.from('signals').insert({
-      'sender_id': _db.auth.currentUser!.id,
-      'recipient_id': peer,
-      'type': sign.wire,
-    }).select('id').single();
-    unawaited(notifyHere(_db, signal['id'] as String));
+    final me = _db.auth.currentUser!.id;
+    final signal = await recordSign(
+      insert: (id) async {
+        await _db.from('signals').insert({
+          'id': id, 'sender_id': me, 'recipient_id': peer, 'type': sign.wire,
+        });
+      },
+      exists: (id) async {
+        final row = await _db.from('signals').select('id')
+            .eq('id', id).eq('sender_id', me).eq('recipient_id', peer)
+            .eq('type', sign.wire).maybeSingle();
+        return row != null;
+      },
+    );
+    unawaited(notifyHere(_db, signal));
   }
 
 }
@@ -395,6 +405,7 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       await _identity.sendSign(contact.peer, sign).timeout(const Duration(seconds: 15));
       if (!mounted) return;
+      if (_recipient?.peer != contact.peer) return;
       if (sign == Sign.leaving || sign == Sign.arrived) {
         unawaited(_refresh());
       }
@@ -402,7 +413,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ? '« ${sign.label} » envoyé à ${_name(contact)}.'
           : '« ${sign.label} » envoyé au duo ${_ref(contact)}.');
     } catch (_) {
-      if (mounted) setState(() => _result = 'Envoi non confirmé. Vérifie ta connexion.');
+      if (mounted) setState(() => _result = 'Envoi non confirmé. Consulte le journal avant de renvoyer ce signe.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }
