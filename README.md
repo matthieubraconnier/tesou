@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.9.0 en cours de test utilise Supabase pour créer une identité
+La version 0.10.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -112,3 +112,12 @@ envoyé à cette personne, avec sa date. Aucun suivi de position.
 Proches regroupe les duos, les surnoms et le code de partage.
 Réglages contient les notifications Android et le code de secours.
 Changer d’onglet efface la sélection du destinataire.
+
+## Version 0.10
+
+Appliquer la migration duo_summary avant installation. Dans Proches, toucher un
+nom sélectionne le destinataire sur l’accueil. Le crayon permet de le renommer.
+Une fois le duo choisi, l’accueil montre le dernier signe de cette personne
+et les derniers départs ou arrivées déclarés dans chaque sens. Désélectionner
+le duo rétablit le dernier signe global. Ces horaires correspondent aux
+déclarations des proches et ne permettent pas de connaître leur position.

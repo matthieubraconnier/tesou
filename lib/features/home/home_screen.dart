@@ -24,7 +24,13 @@ enum Sign {
 
 typedef Contact = ({String id, String peer});
 typedef Received = ({String peer, DateTime sent, Sign sign});
-typedef Inbox = ({String? code, List<Contact> contacts, Received? latest});
+typedef Inbox = ({
+  String? code,
+  List<Contact> contacts,
+  Map<String, Received> latest,
+  Map<String, Received> incoming,
+  Map<String, Received> outgoing,
+});
 
 class TesouIdentity {
   SupabaseClient get _db => Supabase.instance.client;
@@ -52,39 +58,33 @@ class TesouIdentity {
   }
 
   Future<Inbox> refresh() async {
-    final me = _db.auth.currentUser!.id;
-    final links = await _db.from('connections').select('id,user_a,user_b')
-        .or('user_a.eq.$me,user_b.eq.$me').order('created_at');
-    final contacts = [
-      for (final row in links)
-        (id: row['id'] as String,
-         peer: (row['user_a'] == me ? row['user_b'] : row['user_a']) as String),
-    ];
-    final row = await _db.from('signals').select('sender_id,sent_at,type')
-        .eq('recipient_id', me).inFilter('type', Sign.values.map((s) => s.wire).toList())
-        .order('sent_at', ascending: false).limit(1).maybeSingle();
+    final rows = await _db.rpc<List<dynamic>>('duo_summary');
+    final contacts = <Contact>[];
+    final latest = <String, Received>{};
+    final incoming = <String, Received>{};
+    final outgoing = <String, Received>{};
+    for (final row in rows) {
+      final peer = row['peer'] as String;
+      contacts.add((id: row['duo_id'] as String, peer: peer));
+      void readSign(String prefix, Map<String, Received> target) {
+        final kind = row['${prefix}_kind'] as String?;
+        if (kind == null) return;
+        target[peer] = (
+          peer: peer,
+          sign: Sign.decode(kind),
+          sent: DateTime.parse(row['${prefix}_at'] as String).toLocal(),
+        );
+      }
+      readSign('last', latest);
+      readSign('incoming', incoming);
+      readSign('outgoing', outgoing);
+    }
     return (
       code: await loadCode(),
       contacts: contacts,
-      latest: row == null ? null : (
-        sign: Sign.decode(row['type'] as String),
-        peer: row['sender_id'] as String,
-        sent: DateTime.parse(row['sent_at'] as String).toLocal(),
-      ),
-    );
-  }
-
-  Future<Received?> lastTrip(String peer) async {
-    final row = await _db.from('signals').select('type,sent_at')
-        .eq('sender_id', _db.auth.currentUser!.id)
-        .eq('recipient_id', peer)
-        .inFilter('type', ['leaving', 'arrived'])
-        .order('sent_at', ascending: false).limit(1).maybeSingle();
-    if (row == null) return null;
-    return (
-      peer: peer,
-      sign: Sign.decode(row['type'] as String),
-      sent: DateTime.parse(row['sent_at'] as String).toLocal(),
+      latest: latest,
+      incoming: incoming,
+      outgoing: outgoing,
     );
   }
 
@@ -113,7 +113,12 @@ class _HomeScreenState extends State<HomeScreen> {
   final _codeController = TextEditingController();
   late final AppLifecycleListener _lifecycle;
   List<Contact> _contacts = [];
-  Received? _latest;
+  Map<String, Received> _latest = {};
+  Map<String, Received> _incoming = {};
+  Map<String, Received> _outgoing = {};
+  bool _refreshAgain = false;
+
+  Contact? get _recipient => _contacts.where((c) => c.id == _selected).firstOrNull;
   bool _busy = false;
   bool _offline = false;
   bool _sending = false;
@@ -191,7 +196,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _refresh() async {
-    if (_busy || _pairingCode == null) return;
+    if (_pairingCode == null) return;
+    if (_busy) {
+      _refreshAgain = true;
+      return;
+    }
     _busy = true;
     try {
       final inbox = await _identity.refresh().timeout(const Duration(seconds: 15));
@@ -211,12 +220,18 @@ class _HomeScreenState extends State<HomeScreen> {
         _offline = false;
         _contacts = inbox.contacts;
         _latest = inbox.latest;
+        _incoming = inbox.incoming;
+        _outgoing = inbox.outgoing;
         if (!_contacts.any((c) => c.id == _selected)) _selected = null;
       });
     } catch (_) {
       if (mounted) setState(() => _offline = true);
     } finally {
       _busy = false;
+      if (_refreshAgain && mounted) {
+        _refreshAgain = false;
+        unawaited(_refresh());
+      }
     }
   }
 
@@ -270,7 +285,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _recovery() async {
     final restored = await Navigator.push<String>(context, MaterialPageRoute(
-      builder: (_) => RecoveryPage(canRestore: _contacts.isEmpty && _latest == null),
+      builder: (_) => RecoveryPage(canRestore: _contacts.isEmpty && _latest.isEmpty),
     ));
     if (!mounted) return;
     if (restored != null) {
@@ -306,8 +321,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final _notificationsKey = GlobalKey();
   int _tab = 0;
-  int _tripRequest = 0;
-  Received? _trip;
+
 
   void _navigate(int tab) {
     FocusScope.of(context).unfocus();
@@ -315,21 +329,17 @@ class _HomeScreenState extends State<HomeScreen> {
       _tab = tab;
       _selected = null;
       _result = null;
-      _trip = null;
-      _tripRequest++;
+
     });
   }
 
-  Future<void> _loadTrip(Contact contact) async {
-    final request = ++_tripRequest;
-    try {
-      final trip = await _identity.lastTrip(contact.peer);
-      if (mounted && request == _tripRequest && _selected == contact.id) {
-        setState(() => _trip = trip);
-      }
-    } catch (_) {
-      if (mounted && request == _tripRequest) setState(() => _trip = null);
-    }
+  void _choose(Contact? contact) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _tab = 0;
+      _selected = contact?.id;
+      _result = null;
+    });
   }
 
   String _tripLabel(Received trip) {
@@ -351,8 +361,7 @@ class _HomeScreenState extends State<HomeScreen> {
       await _identity.sendSign(contact.peer, sign).timeout(const Duration(seconds: 15));
       if (!mounted) return;
       if (sign == Sign.leaving || sign == Sign.arrived) {
-        _trip = null;
-        unawaited(_loadTrip(contact));
+        unawaited(_refresh());
       }
       setState(() => _result = _names.containsKey(contact.id)
           ? '« ${sign.label} » envoyé à ${_name(contact)}.'
@@ -365,7 +374,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String get _received {
-    final message = _latest;
+    final recipient = _recipient;
+    final message = recipient == null
+        ? _latest.values.fold<Received?>(null, (best, next) =>
+            best == null || next.sent.isAfter(best.sent) ? next : best)
+        : _latest[recipient.peer];
     if (message == null) return 'Aucun signe reçu pour le moment.';
     final from = _contacts.where((c) => c.peer == message.peer).firstOrNull;
     final date = message.sent;
@@ -373,6 +386,39 @@ class _HomeScreenState extends State<HomeScreen> {
     final source = from == null ? 'Ancien duo' : _name(from);
     return '$source • « ${message.sign.label} » le ${two(date.day)}/${two(date.month)}/'
         '${date.year} à ${two(date.hour)} h ${two(date.minute)}';
+  }
+
+  Widget _trips(Contact contact) {
+    final sent = _outgoing[contact.peer];
+    final received = _incoming[contact.peer];
+    if (sent == null && received == null) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(top: 8, bottom: 4),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF0D1),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Trajets signalés', style: TextStyle(fontWeight: FontWeight.w900)),
+        for (final (author, trip) in [
+          if (sent != null) ('Moi', sent),
+          if (received != null) (_name(contact), received),
+        ])
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(children: [
+              Icon(trip.sign.icon, size: 22),
+              const SizedBox(width: 10),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(author,
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(_tripLabel(trip)),
+              ])),
+            ]),
+          ),
+      ]),
+    );
   }
 
   @override
@@ -435,18 +481,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         ChoiceChip(
                           label: Text(_name(contact), overflow: TextOverflow.ellipsis),
                           selected: _selected == contact.id,
-                          onSelected: _sending ? null : (selected) {
-                            setState(() {
-                              _selected = selected ? contact.id : null;
-                              _result = null;
-                              _trip = null;
-                            });
-                            if (selected) unawaited(_loadTrip(contact));
-                          },
+                          onSelected: _sending ? null : (selected) => _choose(selected ? contact : null),
                         ),
                     ]),
-                    if (_selected != null && _trip != null && !_offline)
-                      Text(_tripLabel(_trip!), style: theme.textTheme.bodyMedium),
+                    if (_recipient case final contact?)
+                      if (!_offline) _trips(contact),
                     const SizedBox(height: 8),
                     LayoutBuilder(builder: (context, box) {
                       final large = MediaQuery.textScalerOf(context).scale(16) > 21;
@@ -497,7 +536,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Padding(
                       padding: const EdgeInsets.all(18),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const Text('Dernier signe reçu', style: TextStyle(
+                        Text(_recipient == null ? 'Dernier signe reçu' : 'Dernier signe de ${_name(_recipient!)}', style: const TextStyle(
                           color: Color(0xFFFFCF68), fontWeight: FontWeight.w800)),
                         const SizedBox(height: 6),
                         Semantics(liveRegion: true, child: Text(_received,
@@ -515,6 +554,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   for (final contact in _contacts)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
+                      onTap: _connecting ? null : () => _choose(contact),
+                      leading: const Icon(Icons.person_outline_rounded),
                       title: Text(_name(contact)),
                       subtitle: _names.containsKey(contact.id) ? Text('Duo ${_ref(contact)}') : null,
                       trailing: IconButton(
@@ -527,7 +568,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Text('Associer un proche', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                     const SizedBox(height: 8),
-                    const Text('Mon code privé à partager avec un proche'),
+                    const Text('Partage ce code uniquement avec le proche à ajouter.'),
                     const SizedBox(height: 4),
                     SelectableText(_pairingCode ?? '—', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 3)),
                     const SizedBox(height: 14),

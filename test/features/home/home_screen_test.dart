@@ -9,15 +9,16 @@ class FakeIdentity implements TesouIdentity {
   Received? latest;
   final trips = <String, Received>{};
 
-  @override
-  Future<Received?> lastTrip(String peer) async => trips[peer];
+  final incoming = <String, Received>{};
   bool failSend = false;
 
   @override
   Future<Inbox> refresh() async => (
     code: null,
     contacts: [(id: 'abcdef12', peer: 'B'), (id: 'abcdef34', peer: 'C')],
-    latest: latest,
+    latest: {if (latest != null) latest!.peer: latest!},
+    incoming: Map.of(incoming),
+    outgoing: Map.of(trips),
   );
 
   @override
@@ -143,6 +144,29 @@ void main() {
     await tap(tester, 'Bien arrivé');
     expect(find.textContaining('Arrivée signalée'), findsOneWidget);
     expect(find.textContaining('Départ signalé'), findsNothing);
+  });
+
+  testWidgets('un proche ouvre son duo sans envoyer de signe', (tester) async {
+    identity.latest = (peer: 'C', sign: Sign.hello, sent: DateTime(2026, 12, 14));
+    await open(tester);
+    await tap(tester, 'Proches');
+    await tap(tester, 'Duo ABCDEF12');
+    expect(identity.sent, isEmpty);
+    expect(find.textContaining('« Coucou »'), findsNothing);
+    expect(find.text('Aucun signe reçu pour le moment.'), findsOneWidget);
+    await tap(tester, 'Je suis là');
+    expect(identity.sent, ['B']);
+  });
+
+  testWidgets('les trajets des deux personnes restent distincts', (tester) async {
+    identity.incoming['B'] = (peer: 'B', sign: Sign.leaving, sent: DateTime(2026, 12, 14));
+    await open(tester);
+    await tap(tester, 'Duo ABCDEF12');
+    await tap(tester, 'Bien arrivé');
+    expect(find.textContaining('Départ signalé'), findsOneWidget);
+    expect(find.textContaining('Arrivée signalée'), findsOneWidget);
+    await tap(tester, 'Duo ABCDEF34');
+    expect(find.text('Trajets signalés'), findsNothing);
   });
 
   testWidgets('seul le duo choisi reçoit le signe', (tester) async {
