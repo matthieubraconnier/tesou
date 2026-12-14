@@ -167,6 +167,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _offline = false;
   bool _hasInbox = false;
   bool _sending = false;
+  final _answered = <String, DateTime>{};
   String? _result;
   String? _selected;
   final _names = <String, String>{};
@@ -402,7 +403,7 @@ class _HomeScreenState extends State<HomeScreen> {
         '${two(date.hour)} h ${two(date.minute)}';
   }
 
-  Future<void> _send(Sign sign) async {
+  Future<void> _send(Sign sign, {Received? replyTo}) async {
     final contact = _contacts.where((c) => c.id == _selected).firstOrNull;
     if (contact == null || _sending || _offline) return;
     setState(() {
@@ -413,6 +414,7 @@ class _HomeScreenState extends State<HomeScreen> {
       await _identity.sendSign(contact.peer, sign).timeout(const Duration(seconds: 15));
       if (!mounted) return;
       if (_recipient?.peer != contact.peer) return;
+      if (replyTo != null) _answered[contact.peer] = replyTo.sent;
       if (sign == Sign.leaving || sign == Sign.arrived) {
         unawaited(_refresh());
       }
@@ -456,7 +458,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     setState(() => _selected = sender.id);
-    await _send(answer);
+    await _send(answer, replyTo: question);
   }
 
   Widget _lastSign() {
@@ -493,7 +495,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 ])),
               ])),
         if (message != null && message.sign == Sign.question && from != null)
-          FilledButton(
+          if (_answered[from.peer] == message.sent)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text('Réponse envoyée', style: TextStyle(color: Colors.white)),
+            )
+          else
+            FilledButton(
             style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFCF68), foregroundColor: _ink),
             onPressed: _sending || _offline ? null : () => _answer(from, message),
             child: Text('Répondre à ${_name(from)}'),

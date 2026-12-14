@@ -112,6 +112,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(identity.sent, ['B']);
       expect(identity.signs, [reply]);
+      expect(find.text('Réponse envoyée'), findsOneWidget);
+      expect(find.text('Répondre à Duo ABCDEF12'), findsNothing);
+      identity.latest = (peer: 'B', sign: Sign.question, sent: DateTime(2026, 12, 15));
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pumpAndSettle();
+      expect(find.text('Répondre à Duo ABCDEF12'), findsOneWidget);
       expect(identity.trips, isEmpty);
     });
   }
