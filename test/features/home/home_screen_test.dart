@@ -7,6 +7,10 @@ class FakeIdentity implements TesouIdentity {
   final sent = <String>[];
   final signs = <Sign>[];
   Received? latest;
+  final trips = <String, Received>{};
+
+  @override
+  Future<Received?> lastTrip(String peer) async => trips[peer];
   bool failSend = false;
 
   @override
@@ -21,6 +25,9 @@ class FakeIdentity implements TesouIdentity {
     if (failSend) throw StateError('Réseau');
     sent.add(peer);
     signs.add(sign);
+    if (sign == Sign.leaving || sign == Sign.arrived) {
+      trips[peer] = (peer: peer, sign: sign, sent: DateTime(2026, 12, 14, 15, 44));
+    }
   }
 
   bool offline = false;
@@ -61,6 +68,7 @@ void main() {
 
   testWidgets('le prénom local persiste et garde le bon destinataire', (tester) async {
     await open(tester);
+    await tap(tester, 'Proches');
     final edit = find.byTooltip('Nommer le duo ABCDEF34');
     await tester.ensureVisible(edit);
     await tester.tap(edit);
@@ -77,6 +85,7 @@ void main() {
 
   testWidgets('affiche le code et associe un proche', (tester) async {
     await open(tester);
+    await tap(tester, 'Proches');
     expect(find.byWidgetPredicate((w) => w is SelectableText && w.data == 'ABC123'), findsOneWidget);
     await tap(tester, 'Associer ce proche');
     expect(identity.requests, isEmpty);
@@ -91,6 +100,7 @@ void main() {
 
   testWidgets('garde le code en cas de refus', (tester) async {
     await open(tester);
+    await tap(tester, 'Proches');
     await tester.ensureVisible(find.byType(TextField));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'INCONNU');
@@ -106,7 +116,33 @@ void main() {
     expect(find.text('Je suis là'), findsNothing);
     identity.offline = false;
     await tap(tester, 'Réessayer');
+    await tap(tester, 'Proches');
     expect(find.text('Associer ce proche'), findsOneWidget);
+  });
+
+  testWidgets('les menus séparent les codes et les envois', (tester) async {
+    await open(tester);
+    expect(find.byType(SelectableText), findsNothing);
+    await tap(tester, 'Duo ABCDEF12');
+    await tap(tester, 'Réglages');
+    expect(find.text('Code de secours'), findsOneWidget);
+    expect(find.text('Je pars'), findsNothing);
+    await tap(tester, 'Accueil');
+    await tap(tester, 'Je pars');
+    expect(identity.sent, isEmpty);
+  });
+
+  testWidgets('le trajet affiché concerne uniquement le duo choisi', (tester) async {
+    await open(tester);
+    await tap(tester, 'Duo ABCDEF12');
+    await tap(tester, 'Je pars');
+    expect(find.textContaining('Départ signalé'), findsOneWidget);
+    await tap(tester, 'Duo ABCDEF34');
+    expect(find.textContaining('Départ signalé'), findsNothing);
+    await tap(tester, 'Duo ABCDEF12');
+    await tap(tester, 'Bien arrivé');
+    expect(find.textContaining('Arrivée signalée'), findsOneWidget);
+    expect(find.textContaining('Départ signalé'), findsNothing);
   });
 
   testWidgets('seul le duo choisi reçoit le signe', (tester) async {

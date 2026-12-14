@@ -74,6 +74,20 @@ class TesouIdentity {
     );
   }
 
+  Future<Received?> lastTrip(String peer) async {
+    final row = await _db.from('signals').select('type,sent_at')
+        .eq('sender_id', _db.auth.currentUser!.id)
+        .eq('recipient_id', peer)
+        .inFilter('type', ['leaving', 'arrived'])
+        .order('sent_at', ascending: false).limit(1).maybeSingle();
+    if (row == null) return null;
+    return (
+      peer: peer,
+      sign: Sign.decode(row['type'] as String),
+      sent: DateTime.parse(row['sent_at'] as String).toLocal(),
+    );
+  }
+
   Future<void> sendSign(String peer, Sign sign) async {
     final signal = await _db.from('signals').insert({
       'sender_id': _db.auth.currentUser!.id,
@@ -290,6 +304,42 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  final _notificationsKey = GlobalKey();
+  int _tab = 0;
+  int _tripRequest = 0;
+  Received? _trip;
+
+  void _navigate(int tab) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _tab = tab;
+      _selected = null;
+      _result = null;
+      _trip = null;
+      _tripRequest++;
+    });
+  }
+
+  Future<void> _loadTrip(Contact contact) async {
+    final request = ++_tripRequest;
+    try {
+      final trip = await _identity.lastTrip(contact.peer);
+      if (mounted && request == _tripRequest && _selected == contact.id) {
+        setState(() => _trip = trip);
+      }
+    } catch (_) {
+      if (mounted && request == _tripRequest) setState(() => _trip = null);
+    }
+  }
+
+  String _tripLabel(Received trip) {
+    final date = trip.sent;
+    String two(int value) => value.toString().padLeft(2, '0');
+    final label = trip.sign == Sign.leaving ? 'Départ signalé' : 'Arrivée signalée';
+    return '$label le ${two(date.day)}/${two(date.month)}/${date.year} à '
+        '${two(date.hour)} h ${two(date.minute)}';
+  }
+
   Future<void> _send(Sign sign) async {
     final contact = _contacts.where((c) => c.id == _selected).firstOrNull;
     if (contact == null || _sending || _offline) return;
@@ -300,6 +350,10 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       await _identity.sendSign(contact.peer, sign).timeout(const Duration(seconds: 15));
       if (!mounted) return;
+      if (sign == Sign.leaving || sign == Sign.arrived) {
+        _trip = null;
+        unawaited(_loadTrip(contact));
+      }
       setState(() => _result = _names.containsKey(contact.id)
           ? '« ${sign.label} » envoyé à ${_name(contact)}.'
           : '« ${sign.label} » envoyé au duo ${_ref(contact)}.');
@@ -325,14 +379,26 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (index) {
+          if (!_sending && !_connecting && index != _tab) _navigate(index);
+        },
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.favorite_outline), label: 'Accueil'),
+          NavigationDestination(icon: Icon(Icons.people_outline), label: 'Proches'),
+          NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Réglages'),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
+            key: ValueKey(_tab),
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
+                if (_tab == 0) Row(children: [
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('T’es où ?', style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
                     Transform.rotate(
@@ -349,35 +415,38 @@ class _HomeScreenState extends State<HomeScreen> {
                   const _BalloonMascot(),
                 ]),
                 const SizedBox(height: 18),
-                if (_pairingCode != null) ...[
+                if (_tab != 0)
+                  Text(_tab == 1 ? 'Mes proches' : 'Mes réglages',
+                    style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
+                if (_tab == 0 && _pairingCode != null) ...[
                   if (_offline)
                     const Text('Connexion interrompue. Affichage du dernier état connu.'),
                   if (_contacts.isEmpty)
-                    const Text('Associe un proche pour lui envoyer un signe.')
+                    FilledButton.icon(
+                      onPressed: () => _navigate(1),
+                      icon: const Icon(Icons.person_add_alt_1_rounded),
+                      label: const Text('Ajouter mon premier proche'),
+                    )
                   else ...[
                     Text('Mes proches', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)),
                     const Text('Choisis qui recevra ton signe.'),
-                    for (final contact in _contacts)
-                      Row(children: [
-                        Expanded(child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: ChoiceChip(
-                            label: Text(_name(contact), overflow: TextOverflow.ellipsis),
-                            selected: _selected == contact.id,
-                            onSelected: _sending ? null : (selected) {
-                              setState(() {
-                                _selected = selected ? contact.id : null;
-                                _result = null;
-                              });
-                            },
-                          ),
-                        )),
-                        IconButton(
-                          tooltip: 'Nommer le duo ${_ref(contact)}',
-                          onPressed: _sending ? null : () => _rename(contact),
-                          icon: const Icon(Icons.edit_outlined),
+                    Wrap(spacing: 8, runSpacing: 4, children: [
+                      for (final contact in _contacts)
+                        ChoiceChip(
+                          label: Text(_name(contact), overflow: TextOverflow.ellipsis),
+                          selected: _selected == contact.id,
+                          onSelected: _sending ? null : (selected) {
+                            setState(() {
+                              _selected = selected ? contact.id : null;
+                              _result = null;
+                              _trip = null;
+                            });
+                            if (selected) unawaited(_loadTrip(contact));
+                          },
                         ),
-                      ]),
+                    ]),
+                    if (_selected != null && _trip != null && !_offline)
+                      Text(_tripLabel(_trip!), style: theme.textTheme.bodyMedium),
                     const SizedBox(height: 8),
                     LayoutBuilder(builder: (context, box) {
                       final large = MediaQuery.textScalerOf(context).scale(16) > 21;
@@ -438,15 +507,26 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(height: 20),
                 ],
-                Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Text('Associer un proche', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 8),
-                  if (_loading) const LinearProgressIndicator()
-                  else if (_error != null) ...[
-                    Text(_error!),
-                    TextButton(onPressed: _prepareIdentity, child: const Text('Réessayer')),
-                  ]
-                  else ...[
+                if (_loading) const LinearProgressIndicator()
+                else if (_error != null) ...[
+                  Text(_error!),
+                  TextButton(onPressed: _prepareIdentity, child: const Text('Réessayer')),
+                ] else if (_tab == 1) ...[
+                  for (final contact in _contacts)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(_name(contact)),
+                      subtitle: _names.containsKey(contact.id) ? Text('Duo ${_ref(contact)}') : null,
+                      trailing: IconButton(
+                        tooltip: 'Nommer le duo ${_ref(contact)}',
+                        onPressed: () => _rename(contact),
+                        icon: const Icon(Icons.edit_outlined),
+                      ),
+                    ),
+                  Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text('Associer un proche', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 8),
                     const Text('Mon code privé à partager avec un proche'),
                     const SizedBox(height: 4),
                     SelectableText(_pairingCode ?? '—', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 3)),
@@ -454,17 +534,21 @@ class _HomeScreenState extends State<HomeScreen> {
                     TextField(enabled: !_connecting, controller: _codeController, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(labelText: 'Code d’un proche', border: OutlineInputBorder())),
                     const SizedBox(height: 10),
                     FilledButton.tonalIcon(onPressed: _connecting ? null : _connectByCode, icon: const Icon(Icons.person_add_alt_1_rounded), label: const Text('Associer ce proche')),
-                  ],
-                ]))),
+                  ]))),
+                ],
                 const SizedBox(height: 20),
-                if (_pairingCode != null)
+                if (supportsPush && _pairingCode != null && widget.identity == null)
+                  Offstage(
+                    offstage: _tab != 2,
+                    child: NotificationSettings(key: _notificationsKey),
+                  ),
+                if (_tab == 2 && _pairingCode != null)
                   TextButton.icon(
                     onPressed: _connecting || _sending ? null : _recovery,
                     icon: const Icon(Icons.key_rounded),
                     label: const Text('Code de secours'),
                   ),
-                if (supportsPush && _pairingCode != null && widget.identity == null)
-                  const NotificationSettings(),
+
                 Text('Rassurer plutôt que surveiller.', textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
               ]),
             ),

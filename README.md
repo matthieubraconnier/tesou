@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.8.0 en cours de test utilise Supabase pour créer une identité
+La version 0.9.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -103,3 +103,12 @@ création de code de secours. Le serveur transfère les relations et les signes
 vers le nouveau profil anonyme et retire le jeton de notification précédent.
 Les surnoms locaux ne suivent pas. Le transfert ne supprime pas les données
 locales d’un téléphone perdu. Les versions antérieures ne génèrent pas de code.
+
+## Repères de la version 0.9
+
+Accueil permet de choisir le destinataire et d’envoyer les quatre signes.
+Le départ ou l’arrivée affiché correspond au dernier de ces deux signes
+envoyé à cette personne, avec sa date. Aucun suivi de position.
+Proches regroupe les duos, les surnoms et le code de partage.
+Réglages contient les notifications Android et le code de secours.
+Changer d’onglet efface la sélection du destinataire.
