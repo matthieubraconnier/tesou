@@ -14,8 +14,7 @@ La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
 
 Les boutons « Coucou », « Je suis là », « Je pars » et « Bien arrivé » envoient le signe choisi au seul duo sélectionné.
-Le serveur confirme l’enregistrement, sans garantie de lecture. Aucune
-position GPS n’est collectée. La réception nécessite d’ouvrir TesOu.
+Le serveur confirme l’enregistrement, sans garantie de lecture. Les signes ordinaires ne transmettent aucune position. Le partage de position est une option séparée, à durée limitée, disponible après confirmation. Les notifications sont facultatives.
 
 ### Vérification sur deux appareils Android
 

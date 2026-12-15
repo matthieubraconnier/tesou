@@ -15,7 +15,9 @@ if grep -q '^application-debuggable' "$report"; then
 fi
 grep -Fq "uses-permission: name='android.permission.INTERNET'" "$report"
 grep -Fq "uses-permission: name='android.permission.POST_NOTIFICATIONS'" "$report"
-if grep -Eq 'android.permission.(ACCESS_BACKGROUND_LOCATION|FOREGROUND_SERVICE_LOCATION)' "$report"; then
+grep -Fq "uses-permission: name='android.permission.ACCESS_COARSE_LOCATION'" "$report"
+grep -Fq "uses-permission: name='android.permission.ACCESS_FINE_LOCATION'" "$report"
+if grep -Eq 'android[.]permission[.](ACCESS_BACKGROUND_LOCATION|FOREGROUND_SERVICE_LOCATION)' "$report"; then
   echo 'Background location forbidden' >&2
   exit 1
 fi

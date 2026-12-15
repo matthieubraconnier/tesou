@@ -584,7 +584,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final request = ++_pointRequest;
     try {
       final rows = _contacts.isEmpty ? <PointStatus>[] : await service.status();
-      if (mounted && request == _pointRequest) setState(() => _activePoints = rows);
+      if (mounted && request == _pointRequest) setState(() => _activePoints = List.of(rows));
     } catch (_) {
       // Preserve the revoke action during a network interruption.
     }
@@ -614,6 +614,7 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => _sending = true);
     var attempted = false;
     try {
+      if (!current()) return;
       final fix = await _points!.locate();
       if (!current() || fix == null) {
         _pointMessage('Position indisponible ou demande modifiée. Rien envoyé.');
@@ -632,8 +633,15 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
       attempted = true;
-      await _points!.share(sender.id, sender.peer, fix);
+      await _points.share(sender.id, sender.peer, fix);
       if (!mounted) return;
+      setState(() {
+        _pointRequest++;
+        _activePoints = [
+          for (final item in _activePoints) if (!item.mine || item.duo != sender.id) item,
+          (duo: sender.id, mine: true, expires: DateTime.now().add(const Duration(minutes: 15))),
+        ];
+      });
       await _rememberAnswer(sender, question);
       _pointMessage('Point partagé pour 15 minutes.');
     } catch (_) {
@@ -651,7 +659,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_sending) return;
     if (!point.mine && !await _confirmPoint('Ouvrir la carte ?',
         'Le point de ${_name(contact)} sera transmis à ton application de cartes. Elle peut le conserver.',
-        'Ouvrir')) return;
+        'Ouvrir')) {
+      return;
+    }
     if (!mounted || !_contacts.contains(contact) || _sending) return;
     setState(() => _sending = true);
     try {
