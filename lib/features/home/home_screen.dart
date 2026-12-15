@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:tesou/features/home/notifications.dart';
+import 'package:tesou/features/home/temporary_point.dart';
 import 'package:tesou/features/home/recovery.dart';
 import 'package:tesou/features/home/signal_delivery.dart';
 
@@ -155,7 +156,8 @@ class TesouIdentity {
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.identity});
+  const HomeScreen({super.key, this.identity, this.points});
+  final TemporaryPoint? points;
 
   final TesouIdentity? identity;
 
@@ -348,6 +350,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _answered.removeWhere((id, _) => !_contacts.any((c) => c.id == id));
       });
       _closeStaleJournal();
+      unawaited(_syncPoints());
     } catch (_) {
       if (mounted) setState(() => _offline = true);
     } finally {
@@ -570,9 +573,127 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  late final TemporaryPoint? _points = widget.points ??
+      (widget.identity == null && supportsPush ? TemporaryPoint() : null);
+  List<PointStatus> _activePoints = [];
+  int _pointRequest = 0;
+
+  Future<void> _syncPoints() async {
+    final service = _points;
+    if (service == null) return;
+    final request = ++_pointRequest;
+    try {
+      final rows = _contacts.isEmpty ? <PointStatus>[] : await service.status();
+      if (mounted && request == _pointRequest) setState(() => _activePoints = rows);
+    } catch (_) {
+      // Preserve the revoke action during a network interruption.
+    }
+  }
+
+  Future<bool> _confirmPoint(String title, String detail, String action) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true, title: Text(title), content: Text(detail),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
+          ],
+        ),
+      ) == true;
+
+  void _pointMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _shareOnce(Contact sender, Received question) async {
+    bool current() => mounted && !_offline && _recipient == sender &&
+        _questions[sender.peer] == question && _hasQuestion(sender) &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    setState(() => _sending = true);
+    var attempted = false;
+    try {
+      final fix = await _points!.locate();
+      if (!current() || fix == null) {
+        _pointMessage('Position indisponible ou demande modifiée. Rien envoyé.');
+        return;
+      }
+      final send = await _confirmPoint(
+        'Partager avec ${_name(sender)} ?',
+        'Un seul point fixe pendant 15 minutes. Précision estimée à ${fix.accuracy.ceil()} m. '
+        'Tu peux retirer le point. Une carte externe peut en conserver une copie. '
+        'Seul « Je suis là » restera dans le journal.',
+        'Partager 15 min',
+      );
+      if (!send) return;
+      if (!current() || DateTime.now().difference(fix.taken).abs() > const Duration(minutes: 1)) {
+        _pointMessage('Point ou demande à actualiser. Rien envoyé.');
+        return;
+      }
+      attempted = true;
+      await _points!.share(sender.id, sender.peer, fix);
+      if (!mounted) return;
+      await _rememberAnswer(sender, question);
+      _pointMessage('Point partagé pour 15 minutes.');
+    } catch (_) {
+      _pointMessage(attempted ? 'Partage non confirmé. Vérifie le partage au retour du réseau.'
+          : 'Position indisponible. Rien envoyé.');
+    } finally {
+      if (mounted) {
+        setState(() => _sending = false);
+        if (attempted) unawaited(_syncPoints());
+      }
+    }
+  }
+
+  Future<void> _usePoint(PointStatus point, Contact contact) async {
+    if (_sending) return;
+    if (!point.mine && !await _confirmPoint('Ouvrir la carte ?',
+        'Le point de ${_name(contact)} sera transmis à ton application de cartes. Elle peut le conserver.',
+        'Ouvrir')) return;
+    if (!mounted || !_contacts.contains(contact) || _sending) return;
+    setState(() => _sending = true);
+    try {
+      if (point.mine) {
+        await _points!.revoke(contact.id);
+        if (mounted) setState(() => _activePoints.remove(point));
+        _pointMessage('Partage retiré.');
+      } else {
+        final opened = await _points!.open(contact.id, contact.peer,
+            () => mounted && _contacts.contains(contact) &&
+                WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
+        if (!opened) _pointMessage('Ce point n’est plus disponible ou aucune carte n’est installée.');
+      }
+    } catch (_) {
+      _pointMessage(point.mine ? 'Retrait non confirmé. Le point peut rester accessible jusqu’à expiration.'
+          : 'Carte indisponible.');
+    } finally {
+      if (mounted) {
+        setState(() => _sending = false);
+        unawaited(_syncPoints());
+      }
+    }
+  }
+
+  Widget _pointBar(PointStatus point, Contact contact) {
+    final time = TimeOfDay.fromDateTime(point.expires).format(context);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.location_on_outlined),
+      title: Text(point.mine ? 'Point partagé avec ${_name(contact)}' : 'Point de ${_name(contact)}'),
+      subtitle: Text('Expiration à $time'),
+      trailing: TextButton(
+        onPressed: _sending ? null : () => _usePoint(point, contact),
+        child: Text(point.mine ? 'Retirer' : 'Carte'),
+      ),
+    );
+  }
+
+
   Future<void> _answer(Contact sender, Received question) async {
     final snapshot = _latest[sender.peer];
-    final answer = await showModalBottomSheet<Sign>(
+    final answer = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -581,12 +702,19 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text('Répondre à ${_name(sender)}', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
-          const Text('Choisis un message si tu le souhaites. Aucune position GPS n’est envoyée.'),
+          const Text('Choisis un message si tu le souhaites. Les quatre messages ne partagent pas ta position.'),
           for (final sign in Sign.answers)
             ListTile(
               leading: Icon(sign.icon),
               title: Text(sign.label),
               onTap: () => Navigator.pop(context, sign),
+            ),
+          if (_points != null)
+            ListTile(
+              leading: const Icon(Icons.location_on_outlined),
+              title: const Text('Partager ma position'),
+              subtitle: const Text('Un point fixe · 15 min · confirmation avant envoi'),
+              onTap: () => Navigator.pop(context, 'point'),
             ),
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Pas maintenant')),
         ]),
@@ -602,7 +730,11 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     setState(() => _selected = sender.id);
-    await _send(answer, replyTo: question);
+    if (answer is Sign) {
+      await _send(answer, replyTo: question);
+    } else if (answer == 'point') {
+      await _shareOnce(sender, question);
+    }
   }
 
   Widget _lastSign() {
@@ -806,6 +938,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       for (final contact in _contacts) _chip(contact),
                     ]),
                     const SizedBox(height: 10),
+                    for (final point in _activePoints)
+                      for (final member in _contacts)
+                        if (member.id == point.duo) _pointBar(point, member),
                     if (_recipient case final contact?)
                       Text('Un signe pour ${_name(contact)}', style: const TextStyle(
                         color: _ink, fontSize: 21, fontWeight: FontWeight.w900))

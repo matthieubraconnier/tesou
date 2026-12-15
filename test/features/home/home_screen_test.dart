@@ -5,6 +5,34 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tesou/features/home/home_screen.dart';
 
+import 'package:tesou/features/home/temporary_point.dart';
+
+class FakePoint extends TemporaryPoint {
+  int reads = 0;
+  bool allowed = true;
+  String? target;
+  @override
+  Future<Fix?> locate() async {
+    reads++;
+    return allowed ? (lat: 0.0, lon: 0.0, accuracy: 10.0, taken: DateTime.now()) : null;
+  }
+
+  @override
+  Future<void> share(String duo, String peer, Fix fix) async {
+    target = '$duo/$peer';
+  }
+
+  @override
+  Future<List<PointStatus>> status() async => [
+    if (target != null) (duo: 'abcdef12', mine: true, expires: DateTime.now().add(const Duration(minutes: 15))),
+  ];
+
+  @override
+  Future<void> revoke(String duo) async {
+    target = null;
+  }
+}
+
 class FakeIdentity implements TesouIdentity {
   final sent = <String>[];
   final signs = <Sign>[];
@@ -110,6 +138,46 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, action);
   }
+
+  Future<void> showPointChoice(WidgetTester tester, FakePoint location) async {
+    identity.latest = (peer: 'B', sign: Sign.question, sent: DateTime.now());
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(identity: identity, points: location)));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Répondre à Duo ABCDEF12');
+    expect(location.reads, 0);
+    await tap(tester, 'Partager ma position');
+  }
+
+  testWidgets('annuler ne transmet aucun point', (tester) async {
+    final location = FakePoint();
+    await showPointChoice(tester, location);
+    await tap(tester, 'Annuler');
+    expect(location.reads, 1);
+    expect(location.target, isNull);
+    expect(identity.sent, isEmpty);
+  });
+
+  testWidgets('permission refusée sans transmission', (tester) async {
+    final location = FakePoint()..allowed = false;
+    await showPointChoice(tester, location);
+    expect(location.target, isNull);
+    expect(find.text('Partager 15 min'), findsNothing);
+    expect(identity.sent, isEmpty);
+  });
+
+  testWidgets('confirmation explicite puis retrait sans seconde localisation', (tester) async {
+    final location = FakePoint();
+    await showPointChoice(tester, location);
+    expect(location.target, isNull);
+    await tap(tester, 'Partager 15 min');
+    expect(location.target, 'abcdef12/B');
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    expect(location.reads, 1);
+    await tap(tester, 'Retirer');
+    expect(location.target, isNull);
+    expect(location.reads, 1);
+  });
 
   testWidgets('annuler ne change rien puis retirer garde les autres duos', (tester) async {
     await open(tester);

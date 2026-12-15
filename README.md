@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.22.0 en cours de test utilise Supabase pour créer une identité
+La version 0.23.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -201,3 +201,16 @@ clé d’import seule ne garantit pas la compatibilité avec les APK hors boutiq
 ## Version 0.22
 
 Appliquer active_duo_history pour restreindre les lectures aux duos actifs. Un retrait distant ferme le journal à la prochaine synchronisation réussie. Hors ligne, une page déjà chargée peut rester visible. Les signes sont conservés et redeviennent accessibles en cas de nouvelle association.
+
+## Version 0.23
+
+Sur Android, répondre à « T’es où ? » peut inclure un point fixe après accord.
+Geolocator lit une seule position au premier plan sur action explicite.
+url_launcher ouvre une carte externe sur demande du destinataire.
+Aucun abonnement de position. Aucun point dans le journal, le signal « Je suis là »
+et l’alerte restent ordinaires. L’heure du serveur limite la lecture à 15 minutes.
+Une tâche planifiée supprime les lignes expirées chaque minute. Les sauvegardes
+techniques et les copies faites par le destinataire ne sont pas effacées par
+un retrait. Le retrait exige une connexion. Appliquer temporary_point avant
+les essais. Vérifier les autorisations et le parcours sur deux appareils réels
+avant diffusion. Mettre à jour la déclaration de confidentialité de la boutique.
