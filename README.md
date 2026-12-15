@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.26.0 en cours de test utilise Supabase pour créer une identité
+La version 0.27.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -240,3 +240,9 @@ Accueil illustré, encre noire et ballon rouge. L’avion en papier accompagne
 la question « T’es où ? ». Les quatre signes rapides et les choix de destinataire
 restent explicites. En grands caractères, le titre et les actions se réorganisent
 sur une colonne. La fresque est intégrée à l’application, sans requête réseau.
+
+## Version 0.27
+
+Sur la fresque d’accueil, la petite fille court avec son chien, le ballon
+rouge à la main. La description pour lecteur d’écran suit cette nouvelle
+scène. Les commandes et la disposition de la version 0.26 sont conservées.

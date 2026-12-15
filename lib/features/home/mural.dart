@@ -33,7 +33,7 @@ class Mural extends StatelessWidget {
       final width = math.min(222.0, bounds.maxWidth * 0.54);
       final art = Image.asset('assets/mur.webp',
         width: width, height: width / 1.5, fit: BoxFit.contain,
-        semanticLabel: 'Une enfant et son chien regardent le ballon rouge.',
+        semanticLabel: 'Une petite fille souriante court avec son chien, un ballon rouge à la main.',
       );
       if (wideType) {
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
