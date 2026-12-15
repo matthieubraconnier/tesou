@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'groups.dart';
 import 'portrait.dart';
+import 'mural.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -890,7 +891,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: const TextStyle(color: Color(0xFFFFCF68), fontWeight: FontWeight.w700)),
             ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFCF68), foregroundColor: _ink),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFE2CF), foregroundColor: _ink),
             onPressed: _sending || _offline ? null : () => _answer(from, question),
             child: Text('Répondre à ${_name(from)}'),
           ),
@@ -916,7 +917,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  static const _ink = Color(0xFF3B1D33);
+  static const _ink = Color(0xFF1E1D1C);
 
   Widget _chip(Contact contact) {
     final selected = _selected == contact.id;
@@ -987,14 +988,14 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        backgroundColor: const Color(0xFFFFEAE9),
-        indicatorColor: const Color(0xFFFFD1D1),
+        backgroundColor: const Color(0xFFFFF9F2),
+        indicatorColor: const Color(0xFFFFD9D5),
         height: 72,
         onDestinationSelected: (index) {
           if (!_sending && !_connecting && index != _tab) _navigate(index);
         },
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.favorite_outline), label: 'Accueil'),
+          NavigationDestination(selectedIcon: Icon(Icons.favorite_rounded, color: Color(0xFFBB1420)), icon: Icon(Icons.favorite_outline), label: 'Accueil'),
           NavigationDestination(icon: Icon(Icons.people_outline), label: 'Proches'),
           NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Réglages'),
         ],
@@ -1003,27 +1004,12 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Center(
           child: SingleChildScrollView(
             key: ValueKey(_tab),
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                if (_tab == 0) Row(children: [
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('T’es où ?', style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
-                    Transform.rotate(
-                      angle: -0.045,
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        color: const Color(0xFF29252A),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                        child: Text('Je suis là.', style: theme.textTheme.titleLarge?.copyWith(
-                          color: Colors.white, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic)),
-                      ),
-                    ),
-                  ])),
-                  const _BalloonMascot(),
-                ]),
-                const SizedBox(height: 18),
+                if (_tab == 0) const Mural(),
+                const SizedBox(height: 10),
                 if (_tab != 0)
                   Text(_tab == 1 ? 'Mes proches' : 'Mes réglages',
                     style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
@@ -1041,7 +1027,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       label: const Text('Ajouter mon premier proche'),
                     )
                   else ...[
-                    Text('Mes proches', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)),
+                    Text('Mes proches', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -0.6)),
                     if (_groups.isNotEmpty)
                       Wrap(spacing: 6, children: [
                         for (final group in <String?>[null, ..._groups.keys])
@@ -1068,18 +1054,19 @@ class _HomeScreenState extends State<HomeScreen> {
                     FilledButton.icon(
                       key: const ValueKey('ask-where'),
                       style: FilledButton.styleFrom(
-                        backgroundColor: _ink, foregroundColor: Colors.white,
+                        backgroundColor: const Color(0xFFBC1723), foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
                         minimumSize: const Size(0, 52),
                         textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
                       ),
-                      icon: const Icon(Icons.help_outline_rounded, color: Color(0xFFFFCF68)),
+                      icon: Transform.rotate(angle: -0.45, child: const Icon(Icons.send_rounded)),
                       label: const Text('T’es où ?'),
                       onPressed: _recipient == null || _sending || _offline
                           ? null : () => _send(Sign.question),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     LayoutBuilder(builder: (context, box) {
-                      final large = MediaQuery.textScalerOf(context).scale(16) > 21;
+                      final large = MediaQuery.textScalerOf(context).scale(16) > 19;
                       final width = large || box.maxWidth < 270
                           ? box.maxWidth : (box.maxWidth - 12) / 2;
                       return Wrap(spacing: 12, runSpacing: 12, children: [
@@ -1092,24 +1079,22 @@ class _HomeScreenState extends State<HomeScreen> {
                                 disabledBackgroundColor: sign.tint.withValues(alpha: 0.32),
                                 disabledForegroundColor: const Color(0xFF655E60),
                                 foregroundColor: const Color(0xFF29252A),
-                                minimumSize: const Size(0, 92),
+                                minimumSize: const Size(0, 63),
                                 padding: const EdgeInsets.all(10),
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(20),
-                                  side: const BorderSide(color: Color(0xFF29252A), width: 2),
+                                  borderRadius: BorderRadius.circular(13),
+                                  side: const BorderSide(color: _ink, width: 1.7),
                                 ),
                               ),
                               onPressed: _selected == null || _sending || _offline
                                   ? null : () => _send(sign),
-                              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                                Stack(children: [
-                                  Icon(sign.icon, size: 40, color: _ink),
-                                  Positioned(left: 0, top: -1, child: Icon(sign.icon, size: 37,
-                                    color: _recipient == null || _offline ? Colors.grey : sign.tint)),
-                                ]),
-                                const SizedBox(height: 5),
-                                Text(sign.label, textAlign: TextAlign.center,
-                                  style: const TextStyle(fontSize: 17, color: _ink, fontWeight: FontWeight.w900)),
+                              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                Icon(sign.icon, size: 27,
+                                  color: _recipient == null || _offline ? Colors.grey
+                                      : sign == Sign.here ? const Color(0xFFBC1723) : _ink),
+                                const SizedBox(width: 8),
+                                Flexible(child: Text(sign.label, textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900))),
                               ]),
                             ),
                           ),
@@ -1209,43 +1194,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-}
-
-class _BalloonMascot extends StatelessWidget {
-  const _BalloonMascot();
-  @override
-  Widget build(BuildContext context) => Semantics(label: 'Ballon rouge, mascotte de TesOu', image: true, child: SizedBox(width: 80, height: 109, child: CustomPaint(painter: _BalloonPainter())));
-}
-
-class _BalloonPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final scaleX = size.width / 128;
-    final scaleY = size.height / 174;
-    canvas.save(); canvas.scale(scaleX, scaleY);
-    final ink = Paint()
-      ..color = const Color(0xFF29252A)
-      ..strokeWidth = 5
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(const Offset(5, 28), const Offset(-6, 21), ink);
-    canvas.drawLine(const Offset(16, 13), const Offset(11, 2), ink);
-    canvas.drawCircle(const Offset(0, 43), 3, ink);
-    canvas.drawCircle(const Offset(117, 106), 4, ink);
-    canvas.drawCircle(const Offset(126, 112), 2, ink);
-    canvas.drawOval(const Rect.fromLTWH(16, 4, 102, 114), ink);
-    final balloonPaint = Paint()..color = const Color(0xFFD64045);
-    final highlightPaint = Paint()..color = Colors.white.withValues(alpha: 0.65)..style = PaintingStyle.stroke..strokeWidth = 6..strokeCap = StrokeCap.round;
-    final stringPaint = Paint()..color = const Color(0xFF625B61)..style = PaintingStyle.stroke..strokeWidth = 2.5;
-    const center = Offset(64, 57);
-    canvas.drawOval(Rect.fromCenter(center: center, width: 102, height: 114), balloonPaint);
-    final knot = Path()..moveTo(center.dx, 112)..lineTo(center.dx - 8, 125)..lineTo(center.dx + 8, 125)..close();
-    canvas.drawPath(knot, balloonPaint);
-    canvas.drawArc(Rect.fromLTWH(center.dx - 31, 20, 24, 45), 3.2, 1.25, false, highlightPaint);
-    final string = Path()..moveTo(center.dx, 125)..cubicTo(center.dx - 17, 140, center.dx + 18, 152, center.dx, 174);
-    canvas.drawPath(string, stringPaint); canvas.restore();
-  }
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _Journal extends StatefulWidget {

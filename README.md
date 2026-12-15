@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.25.0 en cours de test utilise Supabase pour créer une identité
+La version 0.26.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -233,3 +233,10 @@ réussie. Le sélecteur Android fournit une seule image sans permission de lectu
 de la galerie. Le canal tesou/portrait renvoie un JPEG carré de 128 pixels
 réencodé en mémoire. Aucun original n’est enregistré par TesOu. Sur les autres
 plateformes, seuls les avatars sont proposés en attendant un sélecteur natif.
+
+## Version 0.26
+
+Accueil illustré, encre noire et ballon rouge. L’avion en papier accompagne
+la question « T’es où ? ». Les quatre signes rapides et les choix de destinataire
+restent explicites. En grands caractères, le titre et les actions se réorganisent
+sur une colonne. La fresque est intégrée à l’application, sans requête réseau.
