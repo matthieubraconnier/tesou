@@ -1004,7 +1004,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Center(
           child: SingleChildScrollView(
             key: ValueKey(_tab),
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1111,7 +1111,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   _lastSign(),
                   if (_recipient case final contact?)
                     if (!_offline) _trips(contact),
-                  const SizedBox(height: 20),
                 ],
                 if (_loading || (!_hasInbox && !_offline && _error == null)) const LinearProgressIndicator()
                 else if (_error != null) ...[
@@ -1173,7 +1172,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     FilledButton.tonalIcon(onPressed: _connecting ? null : _connectByCode, icon: const Icon(Icons.person_add_alt_1_rounded), label: const Text('Associer ce proche')),
                   ]))),
                 ],
-                const SizedBox(height: 20),
+                SizedBox(height: _tab == 0 ? 12 : 20),
                 if (supportsPush && _pairingCode != null && widget.identity == null)
                   Offstage(
                     offstage: _tab != 2,
