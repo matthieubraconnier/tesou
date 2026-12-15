@@ -15,6 +15,15 @@ class FakeIdentity implements TesouIdentity {
 
   final incoming = <String, Received>{};
   Completer<void>? pending;
+  final removed = <String>[];
+  bool failRemoval = false;
+  @override
+  Future<String> disconnect(Contact contact) async {
+    if (failRemoval) throw StateError('réseau');
+    removed.add(contact.id);
+    return 'NEWCODE';
+  }
+
   bool failSend = false;
   bool failInbox = false;
 
@@ -22,8 +31,8 @@ class FakeIdentity implements TesouIdentity {
   Future<Inbox> refresh() async {
     if (failInbox) throw StateError('réseau');
     return (
-    code: null,
-    contacts: [(id: 'abcdef12', peer: 'B'), (id: 'abcdef34', peer: 'C')],
+    code: removed.isEmpty ? 'ABC123' : 'NEWCODE',
+    contacts: [if (!removed.contains('abcdef12')) (id: 'abcdef12', peer: 'B'), (id: 'abcdef34', peer: 'C')],
     latest: {...otherMessages, if (latest != null) latest!.peer: latest!},
     questions: {
       ...earlier,
@@ -91,6 +100,37 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
   }
+
+  Future<void> removeFirst(WidgetTester tester, String action) async {
+    final icon = find.byTooltip('Retirer le duo ABCDEF12');
+    await tester.ensureVisible(icon);
+    await tester.tap(icon);
+    await tester.pumpAndSettle();
+    await tap(tester, action);
+  }
+
+  testWidgets('annuler ne change rien puis retirer garde les autres duos', (tester) async {
+    await open(tester);
+    await tap(tester, 'Proches');
+    await removeFirst(tester, 'Annuler');
+    expect(identity.removed, isEmpty);
+    await removeFirst(tester, 'Retirer');
+    expect(identity.removed, ['abcdef12']);
+    expect(find.text('Duo ABCDEF12'), findsNothing);
+    expect(find.text('Duo ABCDEF34'), findsOneWidget);
+    expect(find.text('NEWCODE'), findsOneWidget);
+    expect(identity.sent, isEmpty);
+  });
+
+  testWidgets('un échec de retrait ne masque pas un proche toujours lié', (tester) async {
+    identity.failRemoval = true;
+    await open(tester);
+    await tap(tester, 'Proches');
+    await removeFirst(tester, 'Retirer');
+    expect(find.textContaining('Retrait non confirmé'), findsOneWidget);
+    expect(find.text('Duo ABCDEF12'), findsOneWidget);
+    expect(identity.removed, isEmpty);
+  });
 
   testWidgets('un coucou après Pas maintenant garde la demande et son heure', (tester) async {
     identity.latest = (peer: 'B', sign: Sign.question, sent: DateTime(2026, 12, 14, 8, 15));

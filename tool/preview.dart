@@ -24,6 +24,8 @@ class _Preview implements TesouIdentity {
   @override
   Future<List<JournalEntry>> journal(String peer) async => [];
   @override
+  Future<String> disconnect(Contact contact) async => throw UnsupportedError('Preview');
+  @override
   Future<void> connect(String code) async => throw UnsupportedError('Preview');
   @override
   Future<void> sendSign(String peer, Sign sign) async => throw UnsupportedError('Preview');

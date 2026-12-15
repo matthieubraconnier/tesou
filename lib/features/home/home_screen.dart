@@ -67,6 +67,11 @@ class TesouIdentity {
     return code;
   }
 
+  Future<String> disconnect(Contact contact) async =>
+      await _db.rpc<String>('disconnect_duo', params: {
+        'duo': contact.id, 'expected_peer': contact.peer,
+      });
+
   Future<void> connect(String code) async {
     await _db.rpc('connect_by_code', params: {'code': code});
   }
@@ -279,11 +284,13 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     _busy = true;
+    final revision = _revision;
     try {
       final inbox = await _identity.refresh().timeout(const Duration(seconds: 15));
       final prefs = await SharedPreferences.getInstance();
-      if (!mounted) return;
+      if (!mounted || revision != _revision || (_confirmCode && _connecting)) return;
       setState(() {
+        if (inbox.code != null) _confirmCode = false;
         _names.clear();
         for (final contact in inbox.contacts) {
           final saved = prefs.getInt(_answerKey(contact));
@@ -380,6 +387,72 @@ class _HomeScreenState extends State<HomeScreen> {
       ));
     }
     await _prepareIdentity();
+  }
+
+  int _revision = 0;
+  bool _confirmCode = false;
+
+  Future<void> _disconnect(Contact contact) async {
+    if (_connecting || _offline) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text('Retirer ${_name(contact)} ?'),
+        content: Text('Duo ${_ref(contact)}\n\n'
+            'Vous ne pourrez plus vous envoyer de signes. Ton code de partage changera pour tout le monde. '
+            'Tes autres duos et ton code de secours restent valables.\n\n'
+            'Les anciens signes restent conservés et peuvent réapparaître si vous reformez un duo.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Retirer')),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || !_contacts.contains(contact) || _connecting) return;
+    setState(() {
+      _connecting = true;
+      _confirmCode = true;
+      _revision++;
+    });
+    try {
+      final code = await _identity.disconnect(contact).timeout(const Duration(seconds: 15));
+      if (!mounted) return;
+      setState(() {
+        _revision++;
+        _pairingCode = code;
+        _confirmCode = false;
+        _selected = null;
+        _result = null;
+        _contacts = _contacts.where((c) => c.id != contact.id).toList();
+        _names.remove(contact.id);
+        _answered.remove(contact.id);
+        _latest.remove(contact.peer);
+        _questions.remove(contact.peer);
+        _incoming.remove(contact.peer);
+        _outgoing.remove(contact.peer);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Duo retiré. Ton code de partage a changé.'),
+      ));
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_key(contact));
+        await prefs.remove(_answerKey(contact));
+      } catch (_) {
+        // The server already confirmed removal. Do not retry the operation.
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Retrait non confirmé. Vérifie la liste de tes proches.'),
+      ));
+    } finally {
+      if (mounted) {
+        setState(() => _connecting = false);
+        unawaited(_refresh());
+      }
+    }
   }
 
   Future<void> _connectByCode() async {
@@ -783,11 +856,18 @@ class _HomeScreenState extends State<HomeScreen> {
                       leading: const Icon(Icons.person_outline_rounded),
                       title: Text(_name(contact)),
                       subtitle: _names.containsKey(contact.id) ? Text('Duo ${_ref(contact)}') : null,
-                      trailing: IconButton(
-                        tooltip: 'Nommer le duo ${_ref(contact)}',
-                        onPressed: () => _rename(contact),
-                        icon: const Icon(Icons.edit_outlined),
-                      ),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        IconButton(
+                          tooltip: 'Nommer le duo ${_ref(contact)}',
+                          onPressed: _connecting ? null : () => _rename(contact),
+                          icon: const Icon(Icons.edit_outlined),
+                        ),
+                        IconButton(
+                          tooltip: 'Retirer le duo ${_ref(contact)}',
+                          onPressed: _connecting || _offline ? null : () => _disconnect(contact),
+                          icon: const Icon(Icons.person_remove_outlined),
+                        ),
+                      ]),
                     ),
                   Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -795,7 +875,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 8),
                     const Text('Partage ce code uniquement avec le proche à ajouter.'),
                     const SizedBox(height: 4),
-                    SelectableText(_pairingCode ?? '—', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 3)),
+                    if (_confirmCode)
+                      const Text('Vérification du code de partage…')
+                    else
+                      SelectableText(_pairingCode ?? '—', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 3)),
                     const SizedBox(height: 14),
                     TextField(enabled: !_connecting, controller: _codeController, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(labelText: 'Code d’un proche', border: OutlineInputBorder())),
                     const SizedBox(height: 10),
