@@ -27,3 +27,7 @@ android/key.properties
 
 # Supabase CLI local cache
 /supabase/.temp/
+
+# Python validation tools
+__pycache__/
+*.py[cod]

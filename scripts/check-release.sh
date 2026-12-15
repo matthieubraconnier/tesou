@@ -6,7 +6,8 @@ build=${2:?Build number required}
 [[ "$build" =~ ^[1-9][0-9]*$ ]]
 tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
 report=$(mktemp)
-trap 'rm -f "$report"' EXIT
+manifest=$(mktemp)
+trap 'rm -f "$report" "$manifest"' EXIT
 "$tools/aapt" dump badging "$apk" > "$report"
 grep -Fq "package: name='fr.tesou.tesou' versionCode='$build' " "$report"
 if grep -q '^application-debuggable' "$report"; then
@@ -21,9 +22,20 @@ if grep -Eq 'android[.]permission[.](ACCESS_BACKGROUND_LOCATION|FOREGROUND_SERVI
   echo 'Background location forbidden' >&2
   exit 1
 fi
-if grep -Eq 'android[.]permission[.](READ_MEDIA_IMAGES|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE)' "$report"; then
+if grep -Eq 'android[.]permission[.](READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_MEDIA_AUDIO|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE)' "$report"; then
   echo "Broad media permission forbidden" >&2
   exit 1
 fi
+"$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$manifest"
+if ! grep -Eq 'android:allowBackup\([^)]*\)=\(type 0x12\)0x0($|[[:space:]])' "$manifest"; then
+  echo 'Automatic backup must be disabled' >&2
+  exit 1
+fi
+for attribute in fullBackupContent dataExtractionRules; do
+  if ! grep -Eq "android:$attribute\([^)]*\)=@0x[0-9a-fA-F]+" "$manifest"; then
+    echo "Missing explicit backup rules: $attribute" >&2
+    exit 1
+  fi
+done
 "$tools/apksigner" verify "$apk"
 echo "Verified Android release $build"

@@ -1,6 +1,6 @@
 # Essai complet de TesOu sur Android
 
-Version mobile de référence : **0.30.0**. Statut de ce parcours : **à exécuter sur appareils physiques**.
+Version mobile de référence : **0.30.1**. Statut de ce parcours : **à exécuter sur appareils physiques**.
 Les tests automatiques et les essais sur émulateur ne valident pas la réception
 des notifications, les autorisations ou les échanges de deux vrais téléphones.
 
@@ -17,6 +17,11 @@ locale. Une signature définitive reste nécessaire pour la distribution durable
 
 Les APK des contrôles automatiques utilisent des clés jetables. Leur compilation
 réussie ne garantit pas leur compatibilité avec une installation précédente.
+
+Les sauvegardes et transferts automatiques Android ont des exclusions explicites
+pour les données locales. La récupération volontaire reste le parcours prévu
+pour changer de téléphone ; les mises à jour normales conservent l’installation.
+Le comportement du service de transfert du fabricant reste à vérifier sur appareil.
 
 ## Précontrôle du serveur
 
@@ -73,6 +78,7 @@ secret, jeton, message personnel ou coordonnées dans le compte rendu.
 | Retrait du point | Retirer le partage depuis son appareil d’origine. | La consultation du point devient impossible après confirmation du retrait et actualisation. |
 | Expiration | Effectuer un nouveau partage et attendre plus de 15 minutes. | Le point devient inaccessible ; le nettoyage du serveur est confirmé par le précontrôle. |
 | Personnalisation | Renommer un duo, choisir un portrait et un groupe, puis relancer TesOu. | Les choix restent sur l’appareil qui les a faits. |
+| Photo sur ancien Android | Si un appareil Android 7 ou 8 est disponible, sélectionner une photo comme portrait. | Une vignette est proposée et conservée après confirmation. |
 | Lisibilité | Activer de grands caractères et ouvrir réponses, journal, groupes et code de secours. | Les textes, actions et confirmations restent accessibles par défilement. |
 | Retrait du duo | Sur ces profils de test, retirer le duo et confirmer. | Les échanges sont coupés ; un journal déjà ouvert se ferme après synchronisation. |
 

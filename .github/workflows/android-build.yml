@@ -21,6 +21,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check Android permissions and backup exclusions
+        run: |
+          python3 scripts/check_android_policy.py
+          python3 -m unittest discover -s scripts/tests -p 'test_android_policy.py'
+
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:

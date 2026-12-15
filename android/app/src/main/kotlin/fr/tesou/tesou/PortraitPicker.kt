@@ -69,6 +69,8 @@ class PortraitPicker(private val activity: Activity) {
             resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
             require(options.outWidth > 0 && options.outHeight > 0)
             options.inJustDecodeBounds = false
+            // The decoder accepts 0 as 1, but the integer division below does not.
+            options.inSampleSize = 1
             while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 768) {
                 options.inSampleSize *= 2
             }

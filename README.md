@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.30.0 en cours de test utilise Supabase pour créer une identité
+La version 0.30.1 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -289,3 +289,16 @@ Le [parcours complet d’essai Android](docs/RECETTE_ANDROID.md) distingue les
 contrôles déjà exécutés de ceux à réaliser sur téléphones : réception des
 notifications, autorisations, position et restauration réelle. La signature
 durable reste à préparer avant une distribution élargie.
+
+## Version 0.30.1
+
+Les règles Android excluent explicitement les données locales des sauvegardes
+cloud et des transferts Android vers Android, en complément de allowBackup=false.
+Le contrôle de distribution vérifie aussi les attributs du manifeste compilé.
+La configuration des autorisations, des sauvegardes et de l’initialisation
+automatique Firebase est contrôlée dans la CI, avec dix tests de garde-fous.
+Ces règles ne changent pas la mise à jour normale d’une installation existante.
+
+Sur Android antérieur à 9, le décodage des portraits initialise le facteur
+d’échantillonnage à 1 avant de l’utiliser comme diviseur. L’essai réel de sélection
+d’une photo sur ces appareils reste dans le parcours manuel.
