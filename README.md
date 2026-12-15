@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.28.0 en cours de test utilise Supabase pour créer une identité
+La version 0.29.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -253,3 +253,11 @@ Les onglets Proches et Réglages reprennent la fresque de l’accueil.
 Le code à partager est réservé à Proches. Réglages explique le rôle du
 code de secours, les données qui restent locales et le partage ponctuel.
 Les captures de démonstration utilisent des profils fictifs sans serveur.
+
+## Version 0.29
+
+Le journal et la feuille de réponse reprennent la fresque et les accents rouges
+des trois onglets. Dans le journal, le prénom reste dans le contenu défilant
+et les signes envoyés et reçus gardent leur auteur et leur heure explicites.
+Les quatre réponses volontaires sont présentées séparément du partage de
+position. Les parcours restent défilants avec les grands caractères.

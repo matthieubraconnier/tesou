@@ -808,36 +808,101 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) => SafeArea(child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('Répondre à ${_name(sender)}', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          const Text('Choisis un message si tu le souhaites. Les quatre messages ne partagent pas ta position.'),
-          for (final sign in Sign.answers)
-            ListTile(
-              leading: Icon(sign.icon),
-              title: Text(sign.label),
-              onTap: () => Navigator.pop(context, sign),
-            ),
-          if (_points != null)
-            ListTile(
-              leading: const Icon(Icons.location_on_outlined),
-              title: const Text('Partager ma position'),
-              subtitle: const Text('Un point fixe · 15 min · confirmation avant envoi'),
-              onTap: () => Navigator.pop(context, 'point'),
-            ),
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Pas maintenant')),
-        ]),
-      )),
+      showDragHandle: true,
+      backgroundColor: const Color(0xFFFFF9F2),
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionMural('Un petit signe'),
+              Semantics(
+                header: true,
+                child: Text(
+                  'Répondre à ${_name(sender)}',
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w900),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Choisis un message si tu le souhaites. Les quatre messages ne partagent pas ta position.',
+              ),
+              const SizedBox(height: 16),
+              for (final sign in Sign.answers)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Material(
+                    color: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: const BorderSide(color: Color(0xFFE6DFD6)),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
+                      leading: CircleAvatar(
+                        backgroundColor: sign.tint,
+                        child: Icon(sign.icon, color: _ink),
+                      ),
+                      title: Text(
+                        sign.label,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      trailing: const Icon(
+                        Icons.arrow_forward_rounded,
+                        color: Color(0xFFBB1420),
+                      ),
+                      onTap: () => Navigator.pop(context, sign),
+                    ),
+                  ),
+                ),
+              if (_points != null) ...[
+                const Divider(height: 24),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  leading: const Icon(
+                    Icons.location_on_outlined,
+                    color: Color(0xFFBB1420),
+                  ),
+                  title: const Text('Partager ma position'),
+                  subtitle: const Text(
+                    'Un point fixe · 15 min · confirmation avant envoi',
+                  ),
+                  onTap: () => Navigator.pop(context, 'point'),
+                ),
+              ],
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Pas maintenant'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
     if (!mounted || answer == null) return;
-    if (_offline || _sending || _latest[sender.peer] != snapshot ||
+    if (_offline ||
+        _sending ||
+        _latest[sender.peer] != snapshot ||
         _questions[sender.peer] != question ||
-        !_contacts.contains(sender) || (_recipient != null && _recipient != sender)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('La situation a changé. Aucun message envoyé. Vérifie ton duo.'),
-      ));
+        !_contacts.contains(sender) ||
+        (_recipient != null && _recipient != sender)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'La situation a changé. Aucun message envoyé. Vérifie ton duo.',
+          ),
+        ),
+      );
       return;
     }
     setState(() {
@@ -1246,19 +1311,23 @@ class _JournalState extends State<_Journal> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('Journal · ${widget.name}')),
+    appBar: AppBar(
+      title: const Text('Journal'),
+      backgroundColor: const Color(0xFFFFF9F2),
+    ),
     body: SafeArea(
       child: FutureBuilder<List<JournalEntry>>(
         future: _entries,
         builder: (context, snapshot) {
+          final Widget content;
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
+            content = const Center(child: CircularProgressIndicator());
+          } else if (snapshot.hasError) {
+            content = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 const Text('Journal indisponible pour le moment.'),
-                TextButton(
+                OutlinedButton(
                   onPressed: () {
                     final request = _fetch();
                     setState(() {
@@ -1267,33 +1336,64 @@ class _JournalState extends State<_Journal> {
                   },
                   child: const Text('Réessayer'),
                 ),
-              ]),
+              ],
+            );
+          } else if (snapshot.requireData.isEmpty) {
+            content = const Text('Aucun signe échangé pour le moment.');
+          } else {
+            content = Column(
+              children: [
+                for (final entry in snapshot.requireData)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: entry.mine
+                          ? const Color(0xFFFBEAE6)
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: const Color(0xFFE6DFD6)),
+                    ),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      leading: CircleAvatar(
+                        backgroundColor: entry.sign.tint,
+                        child: Icon(
+                          entry.sign.icon,
+                          color: const Color(0xFF29252A),
+                        ),
+                      ),
+                      title: Text(
+                        "${entry.mine ? 'Moi' : widget.name} · ${entry.sign.label}",
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      subtitle: Text(_stamp(entry.sent)),
+                    ),
+                  ),
+              ],
             );
           }
-          final entries = snapshot.requireData;
-          if (entries.isEmpty) {
-            return const Center(child: Text('Aucun signe échangé pour le moment.'));
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.all(12),
-            itemCount: entries.length + 1,
-            itemBuilder: (context, index) {
-              if (index == 0) {
-                return const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: Text('Les 30 derniers signes au maximum, du plus récent au plus ancien.'),
-                );
-              }
-              final entry = entries[index - 1];
-              return ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: entry.sign.tint,
-                  child: Icon(entry.sign.icon, color: const Color(0xFF29252A)),
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            children: [
+              const SectionMural('Nos signes'),
+              Semantics(
+                header: true,
+                child: Text(
+                  'Avec ${widget.name}',
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w900),
                 ),
-                title: Text("${entry.mine ? 'Moi' : widget.name} · ${entry.sign.label}"),
-                subtitle: Text(_stamp(entry.sent)),
-              );
-            },
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Les 30 derniers signes au maximum, du plus récent au plus ancien.',
+              ),
+              const SizedBox(height: 20),
+              content,
+            ],
           );
         },
       ),

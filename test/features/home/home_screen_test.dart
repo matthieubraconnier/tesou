@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tesou/features/home/home_screen.dart';
 
 import 'package:tesou/features/home/temporary_point.dart';
+import 'package:tesou/app/theme/tesou_theme.dart';
 
 class FakePoint extends TemporaryPoint {
   int reads = 0;
@@ -464,6 +465,71 @@ void main() {
     expect(find.text('Moi · Bien arrivé'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final scale in [1.6, 2.0]) {
+    testWidgets(
+      'journal et réponses accessibles à ${scale}x sans envoi implicite',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        const name = 'Un proche au très long surnom';
+        SharedPreferences.setMockInitialValues({'tesou.duo.abcdef12': name});
+        identity.latest = (
+          peer: 'B',
+          sign: Sign.question,
+          sent: DateTime(2026, 12, 14, 17),
+        );
+        final points = FakePoint();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: TesouTheme.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: HomeScreen(identity: identity, points: points),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tap(tester, name);
+        await tap(tester, 'Répondre à $name');
+        for (final sign in Sign.answers) {
+          final option = find.widgetWithText(ListTile, sign.label);
+          await tester.ensureVisible(option);
+          await tester.pumpAndSettle();
+          expect(option.hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+        await tap(tester, 'Pas maintenant');
+        expect(identity.sent, isEmpty);
+        expect(points.reads, 0);
+        await tap(tester, 'Voir le journal');
+        await tester.scrollUntilVisible(find.text('$name · Je pars'), 200,
+          scrollable: find.byType(Scrollable).last);
+        await tester.pumpAndSettle();
+        expect(find.text('14/12/2026 à 15 h 02'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(identity.sent, isEmpty);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        identity.offline = true;
+        await tap(tester, 'Voir le journal');
+        await tester.scrollUntilVisible(find.text('Réessayer'), 200,
+          scrollable: find.byType(Scrollable).last);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        identity.offline = false;
+        await tap(tester, 'Réessayer');
+        await tester.scrollUntilVisible(find.text('Moi · Bien arrivé'), 200,
+          scrollable: find.byType(Scrollable).last);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('un retrait distant ferme le journal et conserve le second duo', (tester) async {
     await open(tester);
