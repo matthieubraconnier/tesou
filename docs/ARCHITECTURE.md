@@ -1,29 +1,61 @@
 # Architecture
 
-TesOu adopte une organisation légère par fonctionnalités. Elle vise à rendre le
-petit socle actuel lisible tout en permettant de l’étendre sans introduire de
-couches prématurées.
+TesOu utilise Flutter et Material 3, avec Android comme première cible.
+L’organisation reste légère par fonctionnalités, sans créer de couches tant
+qu’aucun besoin concret ne les justifie.
 
 ## Organisation de `lib/`
 
 - `app/` assemble l’application : widget racine et thème global ;
-- `core/` accueillera uniquement les éléments techniques transversaux réellement
-  partagés (configuration ou abstractions indépendantes du produit) ;
-- `features/` regroupe chaque fonctionnalité autonome. `home/` contient pour le
-  moment l’écran d’accueil et ses composants privés ;
-- `shared/` accueillera les widgets ou modèles utilisés par plusieurs
-  fonctionnalités, et non les éléments propres à une seule page ;
+- `core/exchange/` conserve le modèle et le transport local historiques,
+  couverts par leurs tests mais non utilisés par la connexion Supabase actuelle ;
+- `features/home/` regroupe les trois onglets et leurs parcours : journal,
+  réponses, position ponctuelle, groupes, portraits, notifications et secours ;
+- `shared/` reste réservé aux éléments ayant plusieurs usages réels ;
 - `main.dart` reste le point d’entrée minimal.
 
-Les dossiers `core/` et `shared/` contiennent un fichier `.gitkeep` afin de
-matérialiser leur intention sans inventer d’abstraction avant qu’elle soit utile.
+Les services et composants propres à ces parcours restent dans `home/`.
+Ils ne sont pas déplacés vers `core/` ou `shared/` uniquement pour répartir les
+fichiers. L’identité de production est assemblée dans `home_screen.dart` ; les
+tests injectent une identité et, si nécessaire, des services simulés.
 
 ## Dépendances
 
-Le socle dépend uniquement du SDK Flutter. Une dépendance externe ne doit être
-ajoutée que si un besoin concret ne peut pas être satisfait simplement par le
-SDK. Une fonctionnalité peut utiliser `core/` ou `shared/`, mais ne doit pas
-dépendre des détails internes d’une autre fonctionnalité.
+| Dépendance | Besoin |
+| --- | --- |
+| `material_ui` | Composants Material 3. |
+| `supabase_flutter` | Session anonyme, association, signes et appels serveur. |
+| `shared_preferences` | Choix locaux, sans transfert au serveur. |
+| `firebase_core`, `firebase_messaging` | Notifications Android facultatives. |
+| `geolocator` | Lecture unique d’une position après action volontaire. |
+| `url_launcher` | Ouverture explicite du point dans une carte externe. |
+
+Le sélecteur de portraits Android utilise le canal natif `tesou/portrait`.
+Il renvoie une vignette JPEG réencodée, sans conserver l’original. Les autres
+plateformes proposent les avatars, en attendant un sélecteur natif approprié.
+
+Toute nouvelle dépendance doit répondre à un besoin concret que le SDK Flutter
+ne satisfait pas simplement. Une fonctionnalité peut utiliser `core/` ou
+`shared/`, mais jamais les détails internes d’une autre fonctionnalité.
+
+## Serveur et données
+
+`supabase/migrations/` versionne les tables, les règles d’accès et les fonctions
+serveur. Les lectures et écritures sont limitées au profil et aux duos concernés.
+Les coordonnées ponctuelles sont séparées des signes, leur accès expire au
+serveur et une tâche planifiée nettoie les lignes expirées.
+
+`supabase/functions/notify-here/` envoie les alertes génériques à partir d’un
+signe enregistré. Un échec de notification ne doit pas réémettre le signe.
+Les secrets serveur et de signature ne sont jamais intégrés à l’application.
+
+## Vérification
+
+Les tests Flutter couvrent la logique et les parcours simulés, les tests SQL
+les règles serveur, et la CI Android la compilation, les signatures et les
+mises à jour sur émulateur avec des certificats jetables.
+`docs/RECETTE_ANDROID.md` sépare ces résultats des essais sur appareils physiques,
+encore nécessaires avant diffusion.
 
 ## Ajouter une fonctionnalité
 

@@ -13,17 +13,24 @@ import 'package:tesou/app/theme/tesou_theme.dart';
 
 class FakePoint extends TemporaryPoint {
   int reads = 0;
+  int shares = 0;
   bool allowed = true;
+  bool loseShareResponse = false;
+  Duration fixAge = Duration.zero;
+  Completer<void>? locating;
   String? target;
   @override
   Future<Fix?> locate() async {
     reads++;
-    return allowed ? (lat: 0.0, lon: 0.0, accuracy: 10.0, taken: DateTime.now()) : null;
+    await locating?.future;
+    return allowed ? (lat: 0.0, lon: 0.0, accuracy: 10.0, taken: DateTime.now().subtract(fixAge)) : null;
   }
 
   @override
   Future<void> share(String duo, String peer, Fix fix) async {
+    shares++;
     target = '$duo/$peer';
+    if (loseShareResponse) throw TimeoutException('Réponse perdue');
   }
 
   @override
@@ -265,7 +272,15 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, 'Répondre à Duo ABCDEF12');
     expect(location.reads, 0);
-    await tap(tester, 'Partager ma position');
+    final share = find.text('Partager ma position');
+    await tester.ensureVisible(share);
+    await tester.pumpAndSettle();
+    await tester.tap(share);
+    if (location.locating == null) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
     expect(location.reads, 1);
   }
 
@@ -298,6 +313,76 @@ void main() {
     await tap(tester, 'Retirer');
     expect(location.target, isNull);
     expect(location.reads, 1);
+  });
+
+  for (final age in [const Duration(minutes: 2), const Duration(minutes: -2)]) {
+    testWidgets('un point daté de ${age.inMinutes} minutes est refusé', (tester) async {
+      final location = FakePoint()..fixAge = age;
+      await showPointChoice(tester, location);
+      await tap(tester, 'Partager 15 min');
+      expect(location.shares, 0);
+      expect(location.target, isNull);
+      expect(identity.sent, isEmpty);
+      expect(find.text('Point ou demande à actualiser. Rien envoyé.'), findsOneWidget);
+    });
+  }
+
+  testWidgets('une nouvelle demande invalide la confirmation de position ouverte', (tester) async {
+    final location = FakePoint();
+    await showPointChoice(tester, location);
+    identity.latest = (peer: 'B', sign: Sign.question, sent: identity.latest!.sent.add(const Duration(seconds: 1)));
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Partager 15 min');
+    expect(location.shares, 0);
+    expect(location.target, isNull);
+    expect(identity.sent, isEmpty);
+    expect(find.text('Point ou demande à actualiser. Rien envoyé.'), findsOneWidget);
+  });
+
+  testWidgets('aucun partage pendant une interruption de l’application', (tester) async {
+    final location = FakePoint();
+    await showPointChoice(tester, location);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tap(tester, 'Partager 15 min');
+    expect(location.shares, 0);
+    expect(location.target, isNull);
+    expect(identity.sent, isEmpty);
+    expect(find.text('Point ou demande à actualiser. Rien envoyé.'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('une réponse perdue après partage ne provoque aucun second envoi', (tester) async {
+    final location = FakePoint()..loseShareResponse = true;
+    await showPointChoice(tester, location);
+    await tap(tester, 'Partager 15 min');
+    expect(location.shares, 1);
+    expect(location.target, 'abcdef12/B');
+    expect(find.text('Partage non confirmé. Vérifie le partage au retour du réseau.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    expect(location.shares, 1);
+    expect(location.reads, 1);
+    expect(identity.sent, isEmpty);
+    await tap(tester, 'Retirer');
+    expect(location.target, isNull);
+    expect(location.shares, 1);
+  });
+
+  testWidgets('un retrait distant pendant la localisation empêche tout partage', (tester) async {
+    final location = FakePoint()..locating = Completer<void>();
+    await showPointChoice(tester, location);
+    identity.removed.add('abcdef12');
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pump();
+    location.locating!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Partager 15 min'), findsNothing);
+    expect(location.shares, 0);
+    expect(location.target, isNull);
+    expect(identity.sent, isEmpty);
+    expect(find.text('Position indisponible ou demande modifiée. Rien envoyé.'), findsOneWidget);
   });
 
   testWidgets('annuler ne change rien puis retirer garde les autres duos', (tester) async {
