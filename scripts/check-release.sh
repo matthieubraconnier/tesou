@@ -21,5 +21,9 @@ if grep -Eq 'android[.]permission[.](ACCESS_BACKGROUND_LOCATION|FOREGROUND_SERVI
   echo 'Background location forbidden' >&2
   exit 1
 fi
+if grep -Eq 'android[.]permission[.](READ_MEDIA_IMAGES|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE)' "$report"; then
+  echo "Broad media permission forbidden" >&2
+  exit 1
+fi
 "$tools/apksigner" verify "$apk"
 echo "Verified Android release $build"

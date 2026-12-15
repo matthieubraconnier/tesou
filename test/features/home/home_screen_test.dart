@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
@@ -201,6 +204,49 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.containsKey('tesou.portrait.ancien'), isFalse);
     expect(find.text('🦊'), findsOneWidget);
+  });
+
+  testWidgets('annuler le sélecteur ou refuser une image garde le portrait', (tester) async {
+    SharedPreferences.setMockInitialValues({'tesou.portrait.abcdef34': 'renard'});
+    const channel = MethodChannel('tesou/portrait');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'choose');
+      if (++calls == 1) return null;
+      throw PlatformException(code: 'image');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await open(tester);
+    await tap(tester, 'Proches');
+    await portrait(tester);
+    await tap(tester, 'Choisir une photo');
+    expect(find.text('Photo illisible. Essaie une autre image.'), findsNothing);
+    await tap(tester, 'Choisir une photo');
+    expect(find.text('Photo illisible. Essaie une autre image.'), findsOneWidget);
+    await tap(tester, 'Annuler');
+    expect(calls, 2);
+    expect(find.text('🦊'), findsOneWidget);
+    expect(identity.sent, isEmpty);
+  });
+
+  testWidgets('la photo attend la confirmation et reste liée au bon duo', (tester) async {
+    const channel = MethodChannel('tesou/portrait');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    // Tiny synthetic image, no personal data.
+    const image = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABgf/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCkAEUt/9k=';
+    messenger.setMockMethodCallHandler(channel, (_) async => base64Decode(image));
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await open(tester);
+    await tap(tester, 'Proches');
+    await portrait(tester);
+    await tap(tester, 'Choisir une photo');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey('tesou.portrait.abcdef34'), isFalse);
+    await tap(tester, 'Enregistrer');
+    expect(prefs.getString('tesou.portrait.abcdef34'), 'jpeg:$image');
+    expect(prefs.containsKey('tesou.portrait.abcdef12'), isFalse);
+    expect(identity.sent, isEmpty);
   });
 
   Future<void> removeFirst(WidgetTester tester, String action) async {
