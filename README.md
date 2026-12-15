@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.24.0 en cours de test utilise Supabase pour créer une identité
+La version 0.25.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -222,3 +222,14 @@ locaux de la liste des destinataires, sans invitation ni envoi collectif.
 Changer de filtre désélectionne le destinataire. Les demandes et partages
 restent accessibles. Les groupes vides disparaissent. Les noms et les
 identifiants de duo ne sont pas transférés par le code de secours.
+
+## Version 0.25
+
+Dans Proches, touche le portrait à gauche du nom, choisis un avatar ou une
+photo, vérifie l’aperçu puis enregistre. Le portrait reste local et ne suit
+pas le code de secours. Retirer le portrait conserve le duo et la photo source.
+Un duo supprimé perd sa vignette lors du retrait ou à la prochaine actualisation
+réussie. Le sélecteur Android fournit une seule image sans permission de lecture
+de la galerie. Le canal tesou/portrait renvoie un JPEG carré de 128 pixels
+réencodé en mémoire. Aucun original n’est enregistré par TesOu. Sur les autres
+plateformes, seuls les avatars sont proposés en attendant un sélecteur natif.

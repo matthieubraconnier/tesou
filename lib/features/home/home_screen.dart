@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'groups.dart';
+import 'portrait.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -258,6 +259,35 @@ class _HomeScreenState extends State<HomeScreen> {
   String _key(Contact c) => 'tesou.duo.${c.id}';
   String _name(Contact c) => _names[c.id] ?? 'Duo ${_ref(c)}';
 
+  final _portraits = <String, String>{};
+  String _portraitKey(Contact contact) => '$portraitPrefix${contact.id}';
+
+  Future<void> _personalize(Contact contact) async {
+    final choice = await editPortrait(context, _name(contact), _portraits[contact.id]);
+    if (choice == null || !mounted || !_contacts.contains(contact)) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted || !_contacts.contains(contact)) return;
+      final key = _portraitKey(contact);
+      final saved = choice.isEmpty ? await prefs.remove(key) : await prefs.setString(key, choice);
+      if (!saved) throw StateError('Stockage indisponible');
+      if (!mounted || !_contacts.contains(contact)) return;
+      setState(() {
+        if (choice.isEmpty) {
+          _portraits.remove(contact.id);
+        } else {
+          _portraits[contact.id] = choice;
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible de conserver ce portrait.')),
+        );
+      }
+    }
+  }
+
   Future<void> _rename(Contact contact) async {
     var value = _names[contact.id] ?? '';
     final result = await showDialog<String>(
@@ -371,7 +401,10 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         if (inbox.code != null) _confirmCode = false;
         _names.clear();
+        _portraits.clear();
         for (final contact in inbox.contacts) {
+          final portrait = prefs.getString(_portraitKey(contact));
+          if (portrait != null) _portraits[contact.id] = portrait;
           final saved = prefs.getInt(_answerKey(contact));
           if (saved != null) _answered.putIfAbsent(contact.id, () => saved);
           final name = prefs.getString(_key(contact));
@@ -396,6 +429,10 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         _answered.removeWhere((id, _) => !_contacts.any((c) => c.id == id));
       });
+      final active = _contacts.map(_portraitKey).toSet();
+      for (final key in prefs.getKeys().where((k) => k.startsWith(portraitPrefix) && !active.contains(k))) {
+        unawaited(prefs.remove(key).catchError((_) => false));
+      }
       _closeStaleJournal();
       unawaited(_syncPoints());
     } catch (_) {
@@ -515,6 +552,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ids.remove(contact.id);
         }
         _groups.removeWhere((_, ids) => ids.isEmpty);
+        _portraits.remove(contact.id);
         _names.remove(contact.id);
         _answered.remove(contact.id);
         _latest.remove(contact.peer);
@@ -527,6 +565,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ));
       try {
         final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_portraitKey(contact));
         await prefs.remove(_key(contact));
         await prefs.remove(_answerKey(contact));
         await saveGroups(prefs, _groups);
@@ -882,12 +921,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _chip(Contact contact) {
     final selected = _selected == contact.id;
     final name = _names[contact.id];
-    const colors = [Color(0xFFEACAF8), Color(0xFFFFE3A4), Color(0xFFF9CBEA)];
+    final portrait = _portraits[contact.id];
     return ChoiceChip(
-      avatar: name == null ? null : CircleAvatar(
-        backgroundColor: colors[_contacts.indexOf(contact) % colors.length],
-        child: Text(name.characters.first.toUpperCase(), style: const TextStyle(color: _ink, fontWeight: FontWeight.w900)),
-      ),
+      avatar: name == null && portrait == null ? null : Portrait(portrait, name: name, radius: 12),
       shape: const StadiumBorder(side: BorderSide(color: _ink, width: 1.5)),
       side: const BorderSide(color: _ink, width: 1.5),
       selectedColor: _ink,
@@ -1116,7 +1152,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       onTap: _connecting ? null : () => _choose(contact),
-                      leading: const Icon(Icons.person_outline_rounded),
+                      leading: IconButton(
+                        tooltip: 'Portrait du duo ${_ref(contact)}',
+                        onPressed: _connecting ? null : () => _personalize(contact),
+                        icon: Portrait(_portraits[contact.id], name: _names[contact.id]),
+                      ),
                       title: Text(_name(contact)),
                       subtitle: _names.containsKey(contact.id) ? Text('Duo ${_ref(contact)}') : null,
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [

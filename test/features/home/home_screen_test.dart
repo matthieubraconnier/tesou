@@ -159,6 +159,50 @@ void main() {
     expect(identity.removed, isEmpty);
   });
 
+  Future<void> portrait(WidgetTester tester) async {
+    final button = find.byTooltip('Portrait du duo ABCDEF34');
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('avatar local, annulation et retrait sans perdre le duo', (tester) async {
+    await open(tester);
+    await tap(tester, 'Proches');
+    await portrait(tester);
+    await tester.tap(find.byTooltip('Avatar ballon'));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Enregistrer');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await open(tester);
+    expect(find.text('🎈'), findsOneWidget);
+    await tap(tester, 'Duo ABCDEF34');
+    await tap(tester, 'Coucou');
+    expect(identity.sent, ['C']);
+    await tap(tester, 'Proches');
+    await portrait(tester);
+    await tap(tester, 'Retirer le portrait');
+    await tap(tester, 'Annuler');
+    expect(find.text('🎈'), findsOneWidget);
+    await portrait(tester);
+    await tap(tester, 'Retirer le portrait');
+    await tap(tester, 'Enregistrer');
+    expect(find.text('🎈'), findsNothing);
+    expect(identity.removed, isEmpty);
+  });
+
+  testWidgets('les portraits des anciens duos sont effacés', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'tesou.portrait.ancien': 'chat',
+      'tesou.portrait.abcdef34': 'renard',
+    });
+    await open(tester);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey('tesou.portrait.ancien'), isFalse);
+    expect(find.text('🦊'), findsOneWidget);
+  });
+
   Future<void> removeFirst(WidgetTester tester, String action) async {
     final icon = find.byTooltip('Retirer le duo ABCDEF12');
     await tester.ensureVisible(icon);
