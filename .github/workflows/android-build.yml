@@ -185,6 +185,10 @@ jobs:
               exit 1
             fi
           done
+          flutter build appbundle --release --build-number=1003
+          bash scripts/sign-bundle.sh build/app/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/demo.aab"
+          unset TESOU_SIGNING_B64
+          bash scripts/bundletool.sh "$RUNNER_TEMP/demo.aab"
       - name: Enable emulator acceleration
         run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2

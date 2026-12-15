@@ -188,3 +188,12 @@ Une nouvelle réception ne masque plus la question précédente. La dernière de
 ## Version 0.21
 
 Dans Proches, le bouton de retrait demande confirmation. Le retrait coupe les échanges du duo et renouvelle le code de partage de la personne qui le demande. Les anciens signes restent en base et peuvent réapparaître après une nouvelle association. Ce retrait ne bloque pas définitivement la personne. Appliquer disconnect_duo avant installation.
+
+## Préparation Google Play
+
+Le workflow manuel de distribution produit TesOu.apk et TesOu.aab avec le même
+numéro de compilation et une somme SHA-256 par fichier. Le paquet AAB est
+destiné à la Play Console. Aucun dépôt automatique. La validation sur émulateur
+utilise une clé jetable pour le paquet et les APK dérivés. Avant toute diffusion,
+vérifier le certificat de signature des applications dans Play Console. Une
+clé d’import seule ne garantit pas la compatibilité avec les APK hors boutique.

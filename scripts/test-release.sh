@@ -35,3 +35,21 @@ for build in 1001 1002; do
   adb shell am force-stop "$pkg"
   echo "Release $build started offline with the same installation UID"
 done
+# Test split APK delivery without Play Console, using only the disposable key.
+java -jar "$RUNNER_TEMP/bundletool.jar" build-apks \
+  --bundle="$RUNNER_TEMP/demo.aab" --output="$RUNNER_TEMP/demo.apks" \
+  --connected-device --ks="$RUNNER_TEMP/demo.p12" --ks-key-alias=demo \
+  --ks-pass=pass:disposable --key-pass=pass:disposable
+java -jar "$RUNNER_TEMP/bundletool.jar" install-apks --apks="$RUNNER_TEMP/demo.apks"
+adb shell dumpsys package "$pkg" > "$RUNNER_TEMP/package.txt"
+grep 'versionCode=1003 ' "$RUNNER_TEMP/package.txt"
+[[ $(adb shell pm list packages -U "$pkg" | tr -d '\r') == "$original" ]]
+adb shell pm path "$pkg" > "$RUNNER_TEMP/splits.txt"
+grep 'split_' "$RUNNER_TEMP/splits.txt"
+adb shell am start -W -n "$pkg/.MainActivity"
+sleep 20
+adb shell pidof "$pkg"
+adb shell dumpsys window > "$RUNNER_TEMP/window.txt"
+grep -E 'mCurrentFocus=.*fr[.]tesou[.]tesou/' "$RUNNER_TEMP/window.txt"
+adb exec-out screencap -p > "$RUNNER_TEMP/tesou-1003.png"
+echo 'App Bundle installed and started offline with the same UID'
