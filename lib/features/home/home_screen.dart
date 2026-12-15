@@ -167,7 +167,31 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _offline = false;
   bool _hasInbox = false;
   bool _sending = false;
-  final _answered = <String, DateTime>{};
+  final _answered = <String, int>{};
+  String _answerKey(Contact c) => 'tesou.answer.${c.id}';
+
+  bool _hasQuestion(Contact contact) {
+    final last = _latest[contact.peer];
+    return last != null && last.sign == Sign.question &&
+        _answered[contact.id] != last.sent.microsecondsSinceEpoch;
+  }
+
+  Future<void> _rememberAnswer(Contact contact, Received question) async {
+    final time = question.sent.microsecondsSinceEpoch;
+    _answered[contact.id] = time;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!await prefs.setInt(_answerKey(contact), time)) {
+        throw StateError('Préférence indisponible');
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Réponse envoyée. Son statut pourrait disparaître au redémarrage.'),
+        ));
+      }
+    }
+  }
   String? _result;
   String? _selected;
   final _names = <String, String>{};
@@ -255,6 +279,8 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _names.clear();
         for (final contact in inbox.contacts) {
+          final saved = prefs.getInt(_answerKey(contact));
+          if (saved != null) _answered.putIfAbsent(contact.id, () => saved);
           final name = prefs.getString(_key(contact));
           if (name != null) _names[contact.id] = name;
         }
@@ -412,9 +438,8 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     try {
       await _identity.sendSign(contact.peer, sign).timeout(const Duration(seconds: 15));
-      if (!mounted) return;
-      if (_recipient?.peer != contact.peer) return;
-      if (replyTo != null) _answered[contact.peer] = replyTo.sent;
+      if (replyTo != null) await _rememberAnswer(contact, replyTo);
+      if (!mounted || _recipient?.peer != contact.peer) return;
       if (sign == Sign.leaving || sign == Sign.arrived) {
         unawaited(_refresh());
       }
@@ -495,7 +520,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ])),
               ])),
         if (message != null && message.sign == Sign.question && from != null)
-          if (_answered[from.peer] == message.sent)
+          if (!_hasQuestion(from))
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
               child: Text('Réponse envoyée', style: TextStyle(color: Colors.white)),
@@ -546,6 +571,14 @@ class _HomeScreenState extends State<HomeScreen> {
       labelPadding: const EdgeInsets.symmetric(horizontal: 5),
       label: Row(mainAxisSize: MainAxisSize.min, children: [
         Flexible(child: Text(_name(contact), overflow: TextOverflow.ellipsis)),
+        if (_hasQuestion(contact))
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Icon(Icons.help_rounded, size: 18,
+              key: ValueKey('question-${contact.id}'),
+              semanticLabel: 'T’es où ?',
+              color: selected ? const Color(0xFFFFCF68) : _ink),
+          ),
         if (selected) const Icon(Icons.check_rounded, color: Colors.white, size: 17),
       ]),
       labelStyle: TextStyle(color: selected ? Colors.white : _ink, fontWeight: FontWeight.w800),

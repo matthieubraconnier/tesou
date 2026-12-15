@@ -9,6 +9,7 @@ class FakeIdentity implements TesouIdentity {
   final sent = <String>[];
   final signs = <Sign>[];
   Received? latest;
+  final otherMessages = <String, Received>{};
   final trips = <String, Received>{};
 
   final incoming = <String, Received>{};
@@ -22,7 +23,7 @@ class FakeIdentity implements TesouIdentity {
     return (
     code: null,
     contacts: [(id: 'abcdef12', peer: 'B'), (id: 'abcdef34', peer: 'C')],
-    latest: {if (latest != null) latest!.peer: latest!},
+    latest: {...otherMessages, if (latest != null) latest!.peer: latest!},
     incoming: Map.of(incoming),
     outgoing: Map.of(trips),
     );
@@ -84,6 +85,45 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('deux demandes, une seule réponse et redémarrage', (tester) async {
+    final now = DateTime(2026, 12, 15, 8);
+    identity.latest = (peer: 'B', sign: Sign.question, sent: now);
+    identity.otherMessages['C'] = (peer: 'C', sign: Sign.question, sent: now);
+    await open(tester);
+    final first = find.byKey(const ValueKey('question-abcdef12'));
+    final second = find.byKey(const ValueKey('question-abcdef34'));
+    expect(first, findsOneWidget);
+    expect(second, findsOneWidget);
+    await tap(tester, 'Duo ABCDEF12');
+    await tap(tester, 'Répondre à Duo ABCDEF12');
+    await tap(tester, 'À la maison');
+    expect(first, findsNothing);
+    expect(second, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await open(tester);
+    expect(first, findsNothing);
+    expect(second, findsOneWidget);
+    await tap(tester, 'Duo ABCDEF12');
+    expect(find.text('Réponse envoyée'), findsOneWidget);
+    await tap(tester, 'Duo ABCDEF34');
+    expect(find.text('Répondre à Duo ABCDEF34'), findsOneWidget);
+    expect(identity.sent, ['B']);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('tesou.answer.abcdef12'), now.microsecondsSinceEpoch);
+    expect(prefs.containsKey('tesou.answer.abcdef34'), isFalse);
+  });
+
+  testWidgets('une réponse non confirmée laisse la question disponible', (tester) async {
+    identity.latest = (peer: 'B', sign: Sign.question, sent: DateTime(2026, 12, 15));
+    identity.failSend = true;
+    await open(tester);
+    await tap(tester, 'Répondre à Duo ABCDEF12');
+    await tap(tester, 'À l’école');
+    expect(find.text('Réponse envoyée'), findsNothing);
+    expect(find.byKey(const ValueKey('question-abcdef12')), findsOneWidget);
+    expect(find.textContaining('Envoi non confirmé'), findsOneWidget);
+  });
 
   testWidgets('la question part seulement vers le duo choisi', (tester) async {
     await open(tester);
