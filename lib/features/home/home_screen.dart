@@ -181,6 +181,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _offline = false;
   bool _hasInbox = false;
   bool _sending = false;
+  bool _confirmingPoint = false;
   final _answered = <String, int>{};
   String _answerKey(Contact c) => 'tesou.answer.${c.id}';
 
@@ -620,6 +621,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _pointMessage('Position indisponible ou demande modifiée. Rien envoyé.');
         return;
       }
+      setState(() => _confirmingPoint = true);
       final send = await _confirmPoint(
         'Partager avec ${_name(sender)} ?',
         'Un seul point fixe pendant 15 minutes. Précision estimée à ${fix.accuracy.ceil()} m. '
@@ -627,6 +629,8 @@ class _HomeScreenState extends State<HomeScreen> {
         'Seul « Je suis là » restera dans le journal.',
         'Partager 15 min',
       );
+      if (!mounted) return;
+      setState(() => _confirmingPoint = false);
       if (!send) return;
       if (!current() || DateTime.now().difference(fix.taken).abs() > const Duration(minutes: 1)) {
         _pointMessage('Point ou demande à actualiser. Rien envoyé.');
@@ -649,7 +653,10 @@ class _HomeScreenState extends State<HomeScreen> {
           : 'Position indisponible. Rien envoyé.');
     } finally {
       if (mounted) {
-        setState(() => _sending = false);
+        setState(() {
+          _sending = false;
+          _confirmingPoint = false;
+        });
         if (attempted) unawaited(_syncPoints());
       }
     }
@@ -1007,7 +1014,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                       ]);
                     }),
-                    if (_sending) const LinearProgressIndicator(),
+                    if (_sending && !_confirmingPoint) const LinearProgressIndicator(),
                     if (_result != null)
                       Semantics(liveRegion: true, child: Padding(
                         padding: const EdgeInsets.only(top: 12),
