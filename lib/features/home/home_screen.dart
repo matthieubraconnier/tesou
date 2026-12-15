@@ -3,6 +3,7 @@ import 'dart:async';
 import 'groups.dart';
 import 'portrait.dart';
 import 'mural.dart';
+import 'settings_cards.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -160,8 +161,9 @@ class TesouIdentity {
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.identity, this.points});
+  const HomeScreen({super.key, this.identity, this.points, this.pushDevice});
   final TemporaryPoint? points;
+  final PushDevice? pushDevice;
 
   final TesouIdentity? identity;
 
@@ -996,12 +998,13 @@ class _HomeScreenState extends State<HomeScreen> {
         },
         destinations: const [
           NavigationDestination(selectedIcon: Icon(Icons.favorite_rounded, color: Color(0xFFBB1420)), icon: Icon(Icons.favorite_outline), label: 'Accueil'),
-          NavigationDestination(icon: Icon(Icons.people_outline), label: 'Proches'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Réglages'),
+          NavigationDestination(selectedIcon: Icon(Icons.people_rounded, color: Color(0xFFBB1420)), icon: Icon(Icons.people_outline), label: 'Proches'),
+          NavigationDestination(selectedIcon: Icon(Icons.settings_rounded, color: Color(0xFFBB1420)), icon: Icon(Icons.settings_outlined), label: 'Réglages'),
         ],
       ),
       body: SafeArea(
-        child: Center(
+        child: Align(
+          alignment: _tab == 0 ? Alignment.center : Alignment.topCenter,
           child: SingleChildScrollView(
             key: ValueKey(_tab),
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
@@ -1011,8 +1014,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (_tab == 0) const Mural(),
                 const SizedBox(height: 10),
                 if (_tab != 0)
-                  Text(_tab == 1 ? 'Mes proches' : 'Mes réglages',
-                    style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
+                  SectionMural(_tab == 1 ? 'Mes proches' : 'Mes réglages'),
                 if (!_loading && _error == null && _offline) ...[
                   Text(_hasInbox
                       ? 'Connexion interrompue. Affichage du dernier état connu.'
@@ -1118,7 +1120,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   TextButton(onPressed: _prepareIdentity, child: const Text('Réessayer')),
                 ] else if (_tab == 1 && _hasInbox) ...[
                   if (_contacts.isNotEmpty) ...[
-                    TextButton.icon(
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48), foregroundColor: _ink,
+                        textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                        side: const BorderSide(color: _ink, width: 1.6),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
                       onPressed: _connecting || _savingGroup ? null : () => _editGroup(),
                       icon: const Icon(Icons.group_add_outlined),
                       label: const Text('Créer un groupe'),
@@ -1141,7 +1148,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         onPressed: _connecting ? null : () => _personalize(contact),
                         icon: Portrait(_portraits[contact.id], name: _names[contact.id]),
                       ),
-                      title: Text(_name(contact)),
+                      title: Text(_name(contact), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
                       subtitle: _names.containsKey(contact.id) ? Text('Duo ${_ref(contact)}') : null,
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         IconButton(
@@ -1156,33 +1163,53 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ]),
                     ),
-                  Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(
+                  const SizedBox(height: 10),
+                  Container(
+                    decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(18)),
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Text('Associer un proche', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    const Text('Associer un proche', style: TextStyle(color: Color(0xFFFFCF68), fontSize: 20, fontWeight: FontWeight.w900)),
                     const SizedBox(height: 8),
-                    const Text('Partage ce code uniquement avec le proche à ajouter.'),
+                    const Text('Partage ce code uniquement avec le proche à ajouter.', style: TextStyle(color: Colors.white)),
                     const SizedBox(height: 4),
                     if (_confirmCode)
-                      const Text('Vérification du code de partage…')
+                      const Text('Vérification du code de partage…', style: TextStyle(color: Colors.white))
                     else
-                      SelectableText(_pairingCode ?? '—', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 3)),
+                      SelectableText(_pairingCode ?? '—', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 3)),
                     const SizedBox(height: 14),
-                    TextField(enabled: !_connecting, controller: _codeController, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(labelText: 'Code d’un proche', border: OutlineInputBorder())),
+                    TextField(enabled: !_connecting, controller: _codeController, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(
+                      filled: true, fillColor: Color(0xFFFFF9F2), floatingLabelBehavior: FloatingLabelBehavior.never,
+                      labelText: 'Code d’un proche', border: OutlineInputBorder())),
                     const SizedBox(height: 10),
-                    FilledButton.tonalIcon(onPressed: _connecting ? null : _connectByCode, icon: const Icon(Icons.person_add_alt_1_rounded), label: const Text('Associer ce proche')),
-                  ]))),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 50), backgroundColor: const Color(0xFFBC1723),
+                        foregroundColor: Colors.white, disabledForegroundColor: Colors.white70,
+                        disabledBackgroundColor: Colors.white12,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                      onPressed: _connecting ? null : _connectByCode,
+                      icon: const Icon(Icons.person_add_alt_1_rounded),
+                      label: const Text('Associer ce proche', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                    ),
+                  ])),
                 ],
-                SizedBox(height: _tab == 0 ? 12 : 20),
-                if (supportsPush && _pairingCode != null && widget.identity == null)
+                if (_tab != 2) SizedBox(height: _tab == 0 ? 12 : 20),
+                if (supportsPush && _pairingCode != null && (widget.identity == null || widget.pushDevice != null))
                   Offstage(
                     offstage: _tab != 2,
-                    child: NotificationSettings(key: _notificationsKey),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: _ink, width: 1.6),
+                        borderRadius: BorderRadius.circular(16)),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      child: NotificationSettings(key: _notificationsKey, device: widget.pushDevice),
+                    ),
                   ),
                 if (_tab == 2 && _pairingCode != null)
-                  TextButton.icon(
-                    onPressed: _connecting || _sending || !_hasInbox || _offline ? null : _recovery,
-                    icon: const Icon(Icons.key_rounded),
-                    label: const Text('Code de secours'),
+                  SettingsCards(
+                    recover: _connecting || _sending || !_hasInbox || _offline ? null : _recovery,
+                    showLocation: _points != null,
                   ),
 
                 Text('Rassurer plutôt que surveiller.', textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),

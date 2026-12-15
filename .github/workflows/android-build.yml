@@ -91,7 +91,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: TesOu-accueil
-          path: ${{ runner.temp }}/accueil.png
+          path: |
+            ${{ runner.temp }}/accueil.png
+            ${{ runner.temp }}/proches.png
+            ${{ runner.temp }}/reglages.png
           if-no-files-found: error
 
   signing-check:

@@ -158,7 +158,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
   @override
   Widget build(BuildContext context) => SwitchListTile(
     contentPadding: EdgeInsets.zero,
-    title: const Text('Notifications'),
+    title: const Text('Notifications', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
     subtitle: Text(_error ?? 'Recevoir une alerte discrète via Google quand TesOu est fermé.'),
     value: _enabled,
     onChanged: _busy ? null : _sync,

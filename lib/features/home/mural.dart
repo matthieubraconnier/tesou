@@ -76,3 +76,36 @@ class _InkStrip extends CustomPainter {
   @override
   bool shouldRepaint(_InkStrip oldDelegate) => false;
 }
+
+class SectionMural extends StatelessWidget {
+  const SectionMural(this.title, {super.key});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final large = MediaQuery.textScalerOf(context).scale(16) > 20;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(children: [
+        Expanded(child: Align(
+          alignment: Alignment.centerLeft,
+          child: Transform.rotate(
+            angle: -0.035,
+            child: CustomPaint(
+              painter: const _InkStrip(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                child: Semantics(header: true, child: Text(title, style: const TextStyle(
+                  color: Colors.white, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic,
+                  fontSize: 26, height: 1.1, letterSpacing: -0.6,
+                ))),
+              ),
+            ),
+          ),
+        )),
+        if (!large) Image.asset('assets/mur.webp', excludeFromSemantics: true,
+          width: math.min(146.0, MediaQuery.sizeOf(context).width * .34)),
+      ]),
+    );
+  }
+}

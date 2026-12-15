@@ -84,3 +84,12 @@ adb exec-out screencap -p > "$RUNNER_TEMP/returned.png"
 window_state 0
 visible "$RUNNER_TEMP/returned.png"
 echo 'Secure window verified on recovery and released on exit'
+# The emulator is fixed to 824x1784. Only use the disconnected demo.
+for tab in proches reglages; do
+  x=412
+  if [[ $tab == reglages ]]; then x=688; fi
+  adb shell input tap "$x" 1690
+  sleep 2
+  adb exec-out screencap -p > "$RUNNER_TEMP/$tab.png"
+  visible "$RUNNER_TEMP/$tab.png"
+done

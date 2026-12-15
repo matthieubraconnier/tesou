@@ -224,7 +224,7 @@ class _RecoveryPageState extends State<RecoveryPage> {
           Text('Garder mes duos', style: title),
           const SizedBox(height: 8),
           const Text('Ce code secret récupère tes proches, ton code de partage et tes signes. '
-              'Les surnoms et les réglages de notification restent sur le téléphone.'),
+              'Les surnoms, groupes, portraits et réglages de notification restent sur le téléphone.'),
           const SizedBox(height: 16),
           if (_pendingProfile != null) ...[
             const Text('Vérification du transfert sans renvoyer le code de secours.'),

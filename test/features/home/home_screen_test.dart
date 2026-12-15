@@ -612,6 +612,29 @@ void main() {
     expect(find.text('Associer ce proche'), findsOneWidget);
   });
 
+  testWidgets('sur petit écran les réglages séparent code privé et association', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      home: MediaQuery(
+        data: const MediaQueryData(size: Size(320, 640), textScaler: TextScaler.linear(1.6)),
+        child: HomeScreen(identity: identity, points: FakePoint()),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Proches');
+    expect(find.text('Code de secours'), findsNothing);
+    expect(find.text('Associer un proche'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tap(tester, 'Réglages');
+    expect(find.byType(SelectableText), findsNothing);
+    expect(find.text('Ma position'), findsOneWidget);
+    expect(find.text('Code de secours'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('les menus séparent les codes et les envois', (tester) async {
     await open(tester);
     expect(find.byType(SelectableText), findsNothing);

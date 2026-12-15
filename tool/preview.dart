@@ -5,6 +5,13 @@ import 'package:tesou/app/theme/tesou_theme.dart';
 import 'package:tesou/features/home/home_screen.dart';
 
 import 'package:tesou/features/home/recovery.dart';
+import 'package:tesou/features/home/notifications.dart';
+import 'package:tesou/features/home/temporary_point.dart';
+
+class _DemoPoints extends TemporaryPoint {
+  @override
+  Future<List<PointStatus>> status() async => [];
+}
 
 class _Preview implements TesouIdentity {
   @override
@@ -39,7 +46,7 @@ Future<void> main() async {
   await prefs.setString('tesou.duo.cccccccc', 'Emma');
   final nav = GlobalKey<NavigatorState>();
   runApp(MaterialApp(navigatorKey: nav, debugShowCheckedModeBanner: false, theme: TesouTheme.light,
-      home: HomeScreen(identity: _Preview())));
+      home: HomeScreen(identity: _Preview(), points: _DemoPoints(), pushDevice: PushDevice('preview'))));
   await Future<void>.delayed(const Duration(seconds: 2));
   ChoiceChip? first;
   void visit(Element element) {
