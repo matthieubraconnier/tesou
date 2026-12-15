@@ -237,7 +237,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
-    if (result == null || !mounted) return;
+    if (result == null || !mounted || !_contacts.contains(contact)) return;
     if (result.isNotEmpty && _names.entries.any((e) =>
         e.key != contact.id && e.value.toLowerCase() == result.toLowerCase())) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -277,6 +277,37 @@ class _HomeScreenState extends State<HomeScreen> {
     _clock = Timer.periodic(const Duration(seconds: 10), (_) => _refresh());
   }
 
+  MaterialPageRoute<void>? _journalRoute;
+  Contact? _journalContact;
+
+  Future<void> _openJournal(Contact contact) async {
+    if (_journalRoute != null || !_contacts.contains(contact)) return;
+    final name = _name(contact);
+    final route = MaterialPageRoute<void>(
+      builder: (_) => _Journal(
+        name: name,
+        load: () => _identity.journal(contact.peer),
+      ),
+    );
+    _journalRoute = route;
+    _journalContact = contact;
+    try {
+      await Navigator.of(context).push(route);
+    } finally {
+      _journalRoute = null;
+      _journalContact = null;
+    }
+  }
+
+  void _closeStaleJournal() {
+    final route = _journalRoute;
+    if (route == null || !route.isActive || _contacts.contains(_journalContact)) return;
+    Navigator.of(context).removeRoute(route);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('Ce duo a changé. Le journal a été fermé.'),
+    ));
+  }
+
   Future<void> _refresh() async {
     if (_pairingCode == null) return;
     if (_busy) {
@@ -310,8 +341,13 @@ class _HomeScreenState extends State<HomeScreen> {
         _questions = inbox.questions;
         _incoming = inbox.incoming;
         _outgoing = inbox.outgoing;
-        if (!_contacts.any((c) => c.id == _selected)) _selected = null;
+        if (!_contacts.any((c) => c.id == _selected)) {
+          _selected = null;
+          _result = null;
+        }
+        _answered.removeWhere((id, _) => !_contacts.any((c) => c.id == id));
       });
+      _closeStaleJournal();
     } catch (_) {
       if (mounted) setState(() => _offline = true);
     } finally {
@@ -624,12 +660,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const Divider(color: Colors.white38, height: 16),
           TextButton(
             style: TextButton.styleFrom(foregroundColor: Colors.white, padding: EdgeInsets.zero),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => _Journal(
-                name: _name(recipient),
-                load: () => _identity.journal(recipient.peer),
-              ),
-            )),
+            onPressed: () => _openJournal(recipient),
             child: const Row(children: [
               Icon(Icons.history_rounded),
               SizedBox(width: 10),

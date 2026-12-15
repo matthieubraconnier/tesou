@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.21.0 en cours de test utilise Supabase pour créer une identité
+La version 0.22.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -197,3 +197,7 @@ destiné à la Play Console. Aucun dépôt automatique. La validation sur émula
 utilise une clé jetable pour le paquet et les APK dérivés. Avant toute diffusion,
 vérifier le certificat de signature des applications dans Play Console. Une
 clé d’import seule ne garantit pas la compatibilité avec les APK hors boutique.
+
+## Version 0.22
+
+Appliquer active_duo_history pour restreindre les lectures aux duos actifs. Un retrait distant ferme le journal à la prochaine synchronisation réussie. Hors ligne, une page déjà chargée peut rester visible. Les signes sont conservés et redeviennent accessibles en cas de nouvelle association.

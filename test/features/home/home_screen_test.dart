@@ -17,6 +17,7 @@ class FakeIdentity implements TesouIdentity {
   Completer<void>? pending;
   final removed = <String>[];
   bool failRemoval = false;
+  Completer<void>? journalWait;
   @override
   Future<String> disconnect(Contact contact) async {
     if (failRemoval) throw StateError('réseau');
@@ -58,6 +59,7 @@ class FakeIdentity implements TesouIdentity {
   @override
   Future<List<JournalEntry>> journal(String peer) async {
     if (offline) throw StateError('Hors ligne');
+    await journalWait?.future;
     if (peer != 'B') return [];
     return [
       (mine: true, sent: DateTime(2026, 12, 14, 16, 5), sign: Sign.arrived),
@@ -273,6 +275,44 @@ void main() {
     await tap(tester, 'Voir le journal');
     expect(find.text('Moi · Bien arrivé'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('un retrait distant ferme le journal et conserve le second duo', (tester) async {
+    await open(tester);
+    await tap(tester, 'Duo ABCDEF12');
+    await tap(tester, 'Voir le journal');
+    expect(find.text('Moi · Bien arrivé'), findsOneWidget);
+    identity.failInbox = true;
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    expect(find.text('Moi · Bien arrivé'), findsOneWidget);
+    identity.failInbox = false;
+    identity.removed.add('abcdef12');
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    expect(find.text('Moi · Bien arrivé'), findsNothing);
+    expect(find.textContaining('Le journal a été fermé'), findsOneWidget);
+    expect(find.text('Duo ABCDEF34'), findsOneWidget);
+    expect(find.text('Voir le journal'), findsNothing);
+    expect(identity.sent, isEmpty);
+  });
+
+  testWidgets('une réponse tardive ne rouvre pas le journal retiré', (tester) async {
+    identity.journalWait = Completer<void>();
+    await open(tester);
+    await tap(tester, 'Duo ABCDEF12');
+    final button = find.text('Voir le journal');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    identity.removed.add('abcdef12');
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    identity.journalWait!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Moi · Bien arrivé'), findsNothing);
+    expect(find.text('Duo ABCDEF34'), findsOneWidget);
   });
 
   testWidgets('journal limité au duo choisi, avec auteur et heure', (tester) async {
