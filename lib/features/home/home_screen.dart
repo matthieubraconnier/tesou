@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'groups.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -170,6 +172,49 @@ class _HomeScreenState extends State<HomeScreen> {
   final _codeController = TextEditingController();
   late final AppLifecycleListener _lifecycle;
   List<Contact> _contacts = [];
+  Groups _groups = {};
+  String? _filter;
+  bool _savingGroup = false;
+
+  void _loadGroups(SharedPreferences prefs) {
+    _groups = readGroups(prefs, _contacts.map((c) => c.id).toSet());
+    if (!_groups.containsKey(_filter)) _filter = null;
+  }
+
+  Future<void> _editGroup([String? original]) async {
+    final snapshot = _contacts.toSet();
+    final groups = await editGroup(context, _groups, {
+      for (final c in snapshot)
+        c.id: _names.containsKey(c.id) ? '${_name(c)} · ${_ref(c)}' : _name(c),
+    }, original);
+    if (!mounted || groups == null) return;
+    setState(() => _savingGroup = true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      if (!_contacts.toSet().containsAll(snapshot) || !await saveGroups(prefs, groups)) {
+        throw StateError('Groupe indisponible');
+      }
+      if (mounted) setState(() => _loadGroups(prefs));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Groupe non enregistré. Vérifie tes proches et réessaie.'),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _savingGroup = false);
+    }
+  }
+
+  void _filterBy(String? name) {
+    setState(() {
+      _filter = name;
+      _selected = null;
+      _result = null;
+    });
+  }
+
   Map<String, Received> _latest = {};
   Map<String, Received> _questions = {};
   Map<String, Received> _incoming = {};
@@ -340,6 +385,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _hasInbox = true;
         _offline = false;
         _contacts = inbox.contacts;
+        _loadGroups(prefs);
         _latest = inbox.latest;
         _questions = inbox.questions;
         _incoming = inbox.incoming;
@@ -465,6 +511,10 @@ class _HomeScreenState extends State<HomeScreen> {
         _selected = null;
         _result = null;
         _contacts = _contacts.where((c) => c.id != contact.id).toList();
+        for (final ids in _groups.values) {
+          ids.remove(contact.id);
+        }
+        _groups.removeWhere((_, ids) => ids.isEmpty);
         _names.remove(contact.id);
         _answered.remove(contact.id);
         _latest.remove(contact.peer);
@@ -479,6 +529,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove(_key(contact));
         await prefs.remove(_answerKey(contact));
+        await saveGroups(prefs, _groups);
       } catch (_) {
         // The server already confirmed removal. Do not retry the operation.
       }
@@ -527,6 +578,7 @@ class _HomeScreenState extends State<HomeScreen> {
     FocusScope.of(context).unfocus();
     setState(() {
       _tab = tab;
+      _filter = null;
       _selected = null;
       _result = null;
 
@@ -746,7 +798,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ));
       return;
     }
-    setState(() => _selected = sender.id);
+    setState(() {
+      _filter = null;
+      _selected = sender.id;
+    });
     if (answer is Sign) {
       await _send(answer, replyTo: question);
     } else if (answer == 'point') {
@@ -951,8 +1006,18 @@ class _HomeScreenState extends State<HomeScreen> {
                     )
                   else ...[
                     Text('Mes proches', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)),
+                    if (_groups.isNotEmpty)
+                      Wrap(spacing: 6, children: [
+                        for (final group in <String?>[null, ..._groups.keys])
+                          ChoiceChip(
+                            label: Text(group ?? 'Tous'),
+                            selected: _filter == group,
+                            onSelected: _sending ? null : (_) => _filterBy(group),
+                          ),
+                      ]),
                     Wrap(spacing: 6, runSpacing: 4, children: [
-                      for (final contact in _contacts) _chip(contact),
+                      for (final contact in _contacts)
+                        if (_filter == null || _groups[_filter]!.contains(contact.id)) _chip(contact),
                     ]),
                     const SizedBox(height: 10),
                     for (final point in _activePoints)
@@ -1032,6 +1097,21 @@ class _HomeScreenState extends State<HomeScreen> {
                   Text(_error!),
                   TextButton(onPressed: _prepareIdentity, child: const Text('Réessayer')),
                 ] else if (_tab == 1 && _hasInbox) ...[
+                  if (_contacts.isNotEmpty) ...[
+                    TextButton.icon(
+                      onPressed: _connecting || _savingGroup ? null : () => _editGroup(),
+                      icon: const Icon(Icons.group_add_outlined),
+                      label: const Text('Créer un groupe'),
+                    ),
+                    for (final group in _groups.entries)
+                      ListTile(
+                        leading: const Icon(Icons.group_outlined),
+                        title: Text(group.key),
+                        subtitle: Text('${group.value.length} proche${group.value.length > 1 ? "s" : ""}'),
+                        trailing: const Icon(Icons.edit_outlined),
+                        onTap: _connecting || _savingGroup ? null : () => _editGroup(group.key),
+                      ),
+                  ],
                   for (final contact in _contacts)
                     ListTile(
                       contentPadding: EdgeInsets.zero,

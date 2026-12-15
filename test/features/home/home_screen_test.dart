@@ -131,6 +131,34 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('groupe privé, sélection explicite et suppression sans dissociation', (tester) async {
+    await open(tester);
+    await tap(tester, 'Proches');
+    await tap(tester, 'Créer un groupe');
+    await tester.enterText(find.byType(TextFormField), 'Famille');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile).first);
+    await tester.pumpAndSettle();
+    await tap(tester, 'Enregistrer');
+    await tap(tester, 'Accueil');
+    await tap(tester, 'Duo ABCDEF34');
+    await tap(tester, 'Famille');
+    expect(find.text('Duo ABCDEF34'), findsNothing);
+    expect(find.text('Choisis qui recevra ton signe.'), findsOneWidget);
+    expect(identity.sent, isEmpty);
+    await tap(tester, 'Duo ABCDEF12');
+    await tap(tester, 'Coucou');
+    expect(identity.sent, ['B']);
+    await tap(tester, 'Tous');
+    expect(find.text('Duo ABCDEF34'), findsOneWidget);
+    await tap(tester, 'Proches');
+    await tap(tester, 'Famille');
+    await tap(tester, 'Supprimer le groupe');
+    await tap(tester, 'Supprimer');
+    expect(find.text('Famille'), findsNothing);
+    expect(identity.removed, isEmpty);
+  });
+
   Future<void> removeFirst(WidgetTester tester, String action) async {
     final icon = find.byTooltip('Retirer le duo ABCDEF12');
     await tester.ensureVisible(icon);

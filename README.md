@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.23.0 en cours de test utilise Supabase pour créer une identité
+La version 0.24.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -213,3 +213,12 @@ techniques et les copies faites par le destinataire ne sont pas effacées par
 un retrait. Le retrait exige une connexion. Appliquer temporary_point avant
 les essais. Vérifier les autorisations et le parcours sur deux appareils réels
 avant diffusion. Mettre à jour la déclaration de confidentialité de la boutique.
+
+## Version 0.24
+
+Dans Proches, crée, renomme ou supprime des groupes sur ce téléphone.
+Un duo peut figurer dans plusieurs groupes. Les groupes sont des filtres
+locaux de la liste des destinataires, sans invitation ni envoi collectif.
+Changer de filtre désélectionne le destinataire. Les demandes et partages
+restent accessibles. Les groupes vides disparaissent. Les noms et les
+identifiants de duo ne sont pas transférés par le code de secours.
