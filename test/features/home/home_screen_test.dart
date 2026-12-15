@@ -9,6 +9,7 @@ class FakeIdentity implements TesouIdentity {
   final sent = <String>[];
   final signs = <Sign>[];
   Received? latest;
+  final earlier = <String, Received>{};
   final otherMessages = <String, Received>{};
   final trips = <String, Received>{};
 
@@ -24,6 +25,11 @@ class FakeIdentity implements TesouIdentity {
     code: null,
     contacts: [(id: 'abcdef12', peer: 'B'), (id: 'abcdef34', peer: 'C')],
     latest: {...otherMessages, if (latest != null) latest!.peer: latest!},
+    questions: {
+      ...earlier,
+      for (final m in otherMessages.values) if (m.sign == Sign.question) m.peer: m,
+      if (latest?.sign == Sign.question) latest!.peer: latest!,
+    },
     incoming: Map.of(incoming),
     outgoing: Map.of(trips),
     );
@@ -85,6 +91,25 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('un coucou après Pas maintenant garde la demande et son heure', (tester) async {
+    identity.latest = (peer: 'B', sign: Sign.question, sent: DateTime(2026, 12, 14, 8, 15));
+    await open(tester);
+    await tap(tester, 'Répondre à Duo ABCDEF12');
+    await tap(tester, 'Pas maintenant');
+    identity.earlier['B'] = identity.latest!;
+    identity.latest = (peer: 'B', sign: Sign.hello, sent: DateTime(2026, 12, 14, 8, 20));
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    expect(identity.sent, isEmpty);
+    expect(find.textContaining('08 h 15'), findsOneWidget);
+    expect(find.textContaining('08 h 20'), findsOneWidget);
+    await tap(tester, 'Répondre à Duo ABCDEF12');
+    await tap(tester, 'À la maison');
+    expect(identity.sent, ['B']);
+    expect(find.text('Répondre à Duo ABCDEF12'), findsNothing);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('received-sign'))).data, 'Coucou');
+  });
 
   testWidgets('deux demandes, une seule réponse et redémarrage', (tester) async {
     final now = DateTime(2026, 12, 15, 8);

@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.19.0 en cours de test utilise Supabase pour créer une identité
+La version 0.20.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -180,3 +180,7 @@ Les deux appareils doivent disposer de la version 0.18 pour échanger les nouvea
 ## Version 0.19
 
 Un point d’interrogation marque chaque duo dont le dernier signe reçu est une question sans réponse confirmée via « Répondre ». Seule la date de la question traitée est mémorisée localement par duo. Ce repère ne suit pas une réinstallation et ne constitue pas un accusé de lecture. Les anciens échanges restent consultables dans le journal.
+
+## Version 0.20
+
+Une nouvelle réception ne masque plus la question précédente. La dernière demande du duo reste accessible parmi les 30 signes du journal. Les réponses manuelles de lieu ou de trajet proposées par la feuille de réponse la clôturent. Pour « Je suis là », le statut reste local afin de distinguer les envois spontanés. Appliquer duo_questions avant installation.

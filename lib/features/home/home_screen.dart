@@ -37,6 +37,7 @@ typedef Inbox = ({
   String? code,
   List<Contact> contacts,
   Map<String, Received> latest,
+  Map<String, Received> questions,
   Map<String, Received> incoming,
   Map<String, Received> outgoing,
 });
@@ -71,9 +72,10 @@ class TesouIdentity {
   }
 
   Future<Inbox> refresh() async {
-    final rows = await _db.rpc<List<dynamic>>('duo_summary_v2');
+    final rows = await _db.rpc<List<dynamic>>('duo_summary_v3');
     final contacts = <Contact>[];
     final latest = <String, Received>{};
+    final questions = <String, Received>{};
     final incoming = <String, Received>{};
     final outgoing = <String, Received>{};
     for (final row in rows) {
@@ -89,6 +91,9 @@ class TesouIdentity {
         );
       }
       readSign('last', latest);
+      if (row['question_at'] case final String time) {
+        questions[peer] = (peer: peer, sign: Sign.question, sent: DateTime.parse(time).toLocal());
+      }
       readSign('incoming', incoming);
       readSign('outgoing', outgoing);
     }
@@ -96,6 +101,7 @@ class TesouIdentity {
       code: await loadCode(),
       contacts: contacts,
       latest: latest,
+      questions: questions,
       incoming: incoming,
       outgoing: outgoing,
     );
@@ -158,6 +164,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final AppLifecycleListener _lifecycle;
   List<Contact> _contacts = [];
   Map<String, Received> _latest = {};
+  Map<String, Received> _questions = {};
   Map<String, Received> _incoming = {};
   Map<String, Received> _outgoing = {};
   bool _refreshAgain = false;
@@ -171,7 +178,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _answerKey(Contact c) => 'tesou.answer.${c.id}';
 
   bool _hasQuestion(Contact contact) {
-    final last = _latest[contact.peer];
+    final last = _questions[contact.peer];
     return last != null && last.sign == Sign.question &&
         _answered[contact.id] != last.sent.microsecondsSinceEpoch;
   }
@@ -293,6 +300,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _offline = false;
         _contacts = inbox.contacts;
         _latest = inbox.latest;
+        _questions = inbox.questions;
         _incoming = inbox.incoming;
         _outgoing = inbox.outgoing;
         if (!_contacts.any((c) => c.id == _selected)) _selected = null;
@@ -454,6 +462,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _answer(Contact sender, Received question) async {
+    final snapshot = _latest[sender.peer];
     final answer = await showModalBottomSheet<Sign>(
       context: context,
       isScrollControlled: true,
@@ -475,7 +484,8 @@ class _HomeScreenState extends State<HomeScreen> {
       )),
     );
     if (!mounted || answer == null) return;
-    if (_offline || _sending || _latest[sender.peer] != question ||
+    if (_offline || _sending || _latest[sender.peer] != snapshot ||
+        _questions[sender.peer] != question ||
         !_contacts.contains(sender) || (_recipient != null && _recipient != sender)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('La situation a changé. Aucun message envoyé. Vérifie ton duo.'),
@@ -494,6 +504,7 @@ class _HomeScreenState extends State<HomeScreen> {
         : _latest[recipient.peer];
     final from = recipient ?? _contacts.where((c) => c.peer == message?.peer).firstOrNull;
     final date = message?.sent;
+    final question = from == null ? null : _questions[from.peer];
     String two(int value) => value.toString().padLeft(2, '0');
     final today = DateTime.now();
     String stamp(DateTime day) {
@@ -519,17 +530,22 @@ class _HomeScreenState extends State<HomeScreen> {
                   Text(stamp(date), style: const TextStyle(color: Colors.white, fontSize: 15)),
                 ])),
               ])),
-        if (message != null && message.sign == Sign.question && from != null)
-          if (!_hasQuestion(from))
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text('Réponse envoyée', style: TextStyle(color: Colors.white)),
-            )
-          else
-            FilledButton(
+        if (from != null && question != null && _hasQuestion(from)) ...[
+          if (question != message)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text('T’es où ? · ${stamp(question.sent)}',
+                style: const TextStyle(color: Color(0xFFFFCF68), fontWeight: FontWeight.w700)),
+            ),
+          FilledButton(
             style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFCF68), foregroundColor: _ink),
-            onPressed: _sending || _offline ? null : () => _answer(from, message),
+            onPressed: _sending || _offline ? null : () => _answer(from, question),
             child: Text('Répondre à ${_name(from)}'),
+          ),
+        ] else if (message?.sign == Sign.question && from != null)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text('Réponse envoyée', style: TextStyle(color: Colors.white)),
           ),
         if (recipient != null) ...[
           const Divider(color: Colors.white38, height: 16),
