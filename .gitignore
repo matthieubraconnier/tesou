@@ -24,3 +24,6 @@ android/key.properties
 *.pfx
 *.keystore
 *.dpapi
+
+# Supabase CLI local cache
+/supabase/.temp/

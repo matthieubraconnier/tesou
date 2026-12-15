@@ -271,3 +271,21 @@ pour garder les actions accessibles avec de grands caractères ou le clavier ouv
 Le code secret reste masqué lors d’une interruption et sa copie se vérifie localement.
 Un message d’échec de récupération ou de vérification est amené à l’écran pour
 rester lisible après défilement, avec le clavier ou les grands caractères.
+
+## Préparation des essais réels — 15 décembre 2026
+
+Le serveur a passé les neuf fichiers de tests SQL, dont un nouveau contrôle
+d’intégrité des signes. La permission de mise à jour est limitée au marqueur
+de lecture du destinataire ; le contenu et les acteurs d’un signe enregistré
+sont protégés. Les privilèges d’administration inutiles ont été retirés aux
+rôles de l’application. Les données de test ont été annulées en fin de transaction.
+
+Le précontrôle en lecture seule `supabase/checks/readiness.sql` a passé ses
+28 vérifications. Le nettoyage programmé des positions expirées est actif et
+sa dernière exécution a réussi. Le code de la fonction de notification déployée
+correspond au dépôt, avec vérification JWT activée.
+
+Le [parcours complet d’essai Android](docs/RECETTE_ANDROID.md) distingue les
+contrôles déjà exécutés de ceux à réaliser sur téléphones : réception des
+notifications, autorisations, position et restauration réelle. La signature
+durable reste à préparer avant une distribution élargie.
