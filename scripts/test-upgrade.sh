@@ -46,26 +46,41 @@ im = Image.open(sys.argv[1]).convert('L')
 w,h = im.size
 brightness = ImageStat.Stat(im.crop((w//8,h//5,7*w//8,4*h//5))).mean[0]
 print("Mean screenshot luminance", round(brightness))
-sys.exit(0 if brightness > 100 else 1 if brightness < 5 else 2)
+sys.exit(0 if brightness > 100 else 10 if brightness < 5 else 2)
 PY
 }
 visible "$RUNNER_TEMP/accueil.png"
+window_state() {
+  adb shell dumpsys window windows > "$RUNNER_TEMP/flags.txt" || return 1
+  awk -v expected="$1" '
+    /Window #[0-9]+ Window\{/ { app = index($0, "fr.tesou.tesou/fr.tesou.tesou.MainActivity}") > 0 }
+    app && /fl=/ {
+      found = 1
+      if ($0 ~ /(^|[ =])SECURE([[:space:]]|$)/) secure = 1
+    }
+    END { exit !(found && (secure + 0 == expected)) }
+  ' "$RUNNER_TEMP/flags.txt"
+}
 for attempt in {1..30}; do
-  adb exec-out screencap -p > "$RUNNER_TEMP/protected.png"
-  if visible "$RUNNER_TEMP/protected.png"; then sleep 1
-  elif [[ $? == 1 ]]; then break
-  else exit 1
-  fi
+  if window_state 1; then break; fi
+  sleep 1
 done
-adb shell dumpsys window windows > "$RUNNER_TEMP/flags.txt"
-grep -E 'MainActivity| SECURE' "$RUNNER_TEMP/flags.txt" | head -20 || true
-if visible "$RUNNER_TEMP/protected.png"; then exit 1
-elif [[ $? != 1 ]]; then exit 1
+window_state 1
+sleep 1
+adb exec-out screencap -p > "$RUNNER_TEMP/protected.png"
+if [[ -s "$RUNNER_TEMP/protected.png" ]]; then
+  if visible "$RUNNER_TEMP/protected.png"; then exit 1
+  elif [[ $? != 10 ]]; then exit 1
+  fi
+else
+  echo 'No screenshot returned while FLAG_SECURE was active'
 fi
+window_state 1
 adb shell pidof "$pkg"
 adb shell input keyevent BACK
 sleep 3
 adb shell pidof "$pkg"
 adb exec-out screencap -p > "$RUNNER_TEMP/returned.png"
+window_state 0
 visible "$RUNNER_TEMP/returned.png"
 echo 'Secure window verified on recovery and released on exit'
