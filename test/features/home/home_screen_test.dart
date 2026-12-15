@@ -140,12 +140,14 @@ void main() {
   }
 
   Future<void> showPointChoice(WidgetTester tester, FakePoint location) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     identity.latest = (peer: 'B', sign: Sign.question, sent: DateTime.now());
     await tester.pumpWidget(MaterialApp(home: HomeScreen(identity: identity, points: location)));
     await tester.pumpAndSettle();
     await tap(tester, 'Répondre à Duo ABCDEF12');
     expect(location.reads, 0);
     await tap(tester, 'Partager ma position');
+    expect(location.reads, 1);
   }
 
   testWidgets('annuler ne transmet aucun point', (tester) async {
