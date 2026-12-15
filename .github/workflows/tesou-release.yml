@@ -1,4 +1,7 @@
 name: TesOu Android signed
+env:
+  FLUTTER_SUPPRESS_ANALYTICS: 'true'
+  DASH__SUPPRESS_ANALYTICS: 'true'
 on: workflow_dispatch
 permissions:
   contents: read

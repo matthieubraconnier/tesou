@@ -296,6 +296,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final result = await showDialog<String>(
       context: context,
       builder: (dialog) => AlertDialog(
+        scrollable: true,
         title: Text('Duo ${_ref(contact)}'),
         content: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,

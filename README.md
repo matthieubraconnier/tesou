@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.29.0 en cours de test utilise Supabase pour créer une identité
+La version 0.30.0 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -261,3 +261,13 @@ des trois onglets. Dans le journal, le prénom reste dans le contenu défilant
 et les signes envoyés et reçus gardent leur auteur et leur heure explicites.
 Les quatre réponses volontaires sont présentées séparément du partage de
 position. Les parcours restent défilants avec les grands caractères.
+
+## Version 0.30
+
+L’écran du code de secours reprend la fresque et respecte les zones réservées
+au système du téléphone. Les boutons des écrans secondaires utilisent le même
+rouge que l’accueil. Les confirmations peuvent défiler, y compris leur titre,
+pour garder les actions accessibles avec de grands caractères ou le clavier ouvert.
+Le code secret reste masqué lors d’une interruption et sa copie se vérifie localement.
+Un message d’échec de récupération ou de vérification est amené à l’écran pour
+rester lisible après défilement, avec le clavier ou les grands caractères.

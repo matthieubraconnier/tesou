@@ -37,6 +37,7 @@ Future<Groups?> editGroup(BuildContext context, Groups groups,
     builder: (dialog) => StatefulBuilder(builder: (context, update) {
       if (deleting) {
         return AlertDialog(
+          scrollable: true,
           title: Text('Supprimer « $original » ?'),
           content: const Text('Tes proches resteront associés.'),
           actions: [
