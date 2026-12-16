@@ -302,3 +302,25 @@ Ces règles ne changent pas la mise à jour normale d’une installation existan
 Sur Android antérieur à 9, le décodage des portraits initialise le facteur
 d’échantillonnage à 1 avant de l’utiliser comme diviseur. L’essai réel de sélection
 d’une photo sur ces appareils reste dans le parcours manuel.
+
+## Essais réels — 16 décembre 2026
+
+Matthieu a effectué une première passe guidée sur deux téléphones. Les résultats
+rapportés couvrent les signes et le journal, les notifications et leur arrêt,
+la récupération après réinstallation, les réponses volontaires, le partage de
+position et son refus, son retrait et son expiration, les coupures réseau,
+les choix locaux, une photo de portrait et les grands caractères.
+Le [compte rendu détaillé](docs/ESSAIS_ANDROID_2026-12-16.md) distingue les premiers
+échanges avec l’ancienne version des essais après passage des deux appareils
+à 0.30.1. Les modèles et versions Android restent à renseigner.
+
+La mise à jour directe de l’ancienne version a été refusée par Android avec
+« Application non installée ». Un conflit de signature est suspecté, sans
+diagnostic système permettant de le confirmer. L’essai a continué après
+confirmation que l’installation ne contenait que des données de test, puis
+désinstallation et récupération volontaire du duo et des signes. Ce parcours
+réussi ne valide pas une mise à jour sans désinstallation. La signature durable
+et son essai de mise à jour restent nécessaires avant distribution.
+
+L’idée d’une carte consultable dans TesOu est consignée dans [V2.md](V2.md),
+sans mise en œuvre ni extension du périmètre pendant cette recette.

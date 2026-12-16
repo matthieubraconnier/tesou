@@ -1,6 +1,10 @@
 # Essai complet de TesOu sur Android
 
-Version mobile de référence : **0.30.1**. Statut de ce parcours : **à exécuter sur appareils physiques**.
+Version mobile de référence : **0.30.1**. Une première passe fonctionnelle a été
+exécutée sur deux téléphones le **16 décembre 2026** : voir le
+[compte rendu et ses limites](ESSAIS_ANDROID_2026-12-16.md).
+Le tableau ci-dessous reste le parcours de référence, pas une déclaration que
+chaque scénario et chaque version Android ont été intégralement couverts.
 Les tests automatiques et les essais sur émulateur ne valident pas la réception
 des notifications, les autorisations ou les échanges de deux vrais téléphones.
 
@@ -39,7 +43,8 @@ et ne vérifie pas la validité du compte Firebase utilisé pour envoyer les ale
 
 La fonction de notification déployée a été comparée au dépôt le 15 décembre 2026 :
 contenu identique et vérification JWT activée. La réception réelle des alertes
-reste à valider ci-dessous.
+fait partie des résultats rapportés le 16 décembre ; les détails non vérifiés
+restent identifiés dans le compte rendu.
 
 Contrôle du 15 décembre 2026 : **28 vérifications préalables PASS** et **9 fichiers
 de tests SQL PASS**, avec des identités fictives dans des transactions annulées.
