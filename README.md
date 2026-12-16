@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.30.1 en cours de test utilise Supabase pour créer une identité
+La version 0.30.2 en cours de test utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -324,3 +324,16 @@ et son essai de mise à jour restent nécessaires avant distribution.
 
 L’idée d’une carte consultable dans TesOu est consignée dans [V2.md](V2.md),
 sans mise en œuvre ni extension du périmètre pendant cette recette.
+
+## Version 0.30.2
+
+L’icône Android représente la petite fille joyeuse avec son ballon-cœur rouge,
+sur fond crème. Cinq tailles PNG couvrent les anciens lanceurs ; Android 8 et
+ultérieur dispose d’une icône adaptative avec une marge de sécurité pour les
+masques circulaires ou arrondis. Le fichier source et l’aperçu sont dans
+`assets/branding/`, avec les indications de génération. Le script
+`scripts/export_launcher_icons.py` reproduit les tailles et le cadrage avec
+Pillow, sans dépendance supplémentaire dans l’application Flutter.
+
+Le changement d’icône sera visible après installation d’une nouvelle version.
+La signature durable reste nécessaire pour préparer les mises à jour privées.
