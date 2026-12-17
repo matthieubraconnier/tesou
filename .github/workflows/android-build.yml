@@ -1,5 +1,9 @@
 name: Build Android APK
 
+env:
+  FLUTTER_SUPPRESS_ANALYTICS: 'true'
+  DASH__SUPPRESS_ANALYTICS: 'true'
+
 on:
   push:
     branches:
@@ -17,15 +21,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check Android permissions and backup exclusions
+        run: |
+          python3 scripts/check_android_policy.py
+          python3 -m unittest discover -s scripts/tests -p 'test_android_policy.py'
+
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Flutter stable
+      - name: Install Flutter 3.50.3
         run: |
-          git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$HOME/flutter"
+          git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$HOME/flutter"
           echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
 
       - name: Show Flutter environment
@@ -46,7 +55,12 @@ jobs:
         run: flutter test
 
       - name: Build debug APK
-        run: flutter build apk --debug
+        run: |
+          current=$(sed -nE 's/^version: .*\+([0-9]+)$/\1/p' pubspec.yaml)
+          [[ "$current" =~ ^[1-9][0-9]*$ ]]
+          echo "CURRENT_BUILD=$current" >> "$GITHUB_ENV"
+          echo "NEXT_BUILD=$((current + 1))" >> "$GITHUB_ENV"
+          flutter build apk --debug --build-number="$current"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -54,3 +68,151 @@ jobs:
           name: tesou-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
+
+      - name: Verify signing on the Flutter APK
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.p12" -storetype PKCS12 -keyalg RSA -dname CN=Disposable -alias demo -storepass disposable -validity 365
+          export TESOU_SIGNING_B64="disposable:$(base64 -w0 "$RUNNER_TEMP/test.p12")"
+          export TESOU_CERT_SHA256="$(keytool -exportcert -alias demo -keystore "$RUNNER_TEMP/test.p12" -storepass disposable | sha256sum | cut -d' ' -f1)"
+          bash scripts/sign-android.sh build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/check.apk"
+
+      - name: Prepare second Flutter build for upgrade test
+        run: |
+          flutter build apk --debug --build-number="$NEXT_BUILD"
+          export TESOU_SIGNING_B64="disposable:$(base64 -w0 "$RUNNER_TEMP/test.p12")"
+          export TESOU_CERT_SHA256="$(keytool -exportcert -alias demo -keystore "$RUNNER_TEMP/test.p12" -storepass disposable | sha256sum | cut -d' ' -f1)"
+          bash scripts/sign-android.sh build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/next.apk"
+          flutter build apk --debug --target=tool/preview.dart --build-number="$((NEXT_BUILD + 1))"
+          bash scripts/sign-android.sh build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/preview.apk"
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Install screenshot reader
+        run: python3 -m pip install Pillow
+      - name: Test Android upgrade without uninstalling
+        timeout-minutes: 12
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: bash scripts/test-upgrade.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TesOu-accueil
+          path: |
+            ${{ runner.temp }}/accueil.png
+            ${{ runner.temp }}/proches.png
+            ${{ runner.temp }}/reglages.png
+          if-no-files-found: error
+
+  signing-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test update signing with disposable certificates
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          demo=$(mktemp -d)
+          trap 'rm -rf "$demo"' EXIT
+          export TESOU_CERT_SHA256
+          export ANDROID_HOME
+          export TESOU_SIGNING_B64
+          apk="$demo/test.apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          platform=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.tesou.tesou"><uses-sdk android:minSdkVersion="24"/><application/></manifest>' > "$demo/AndroidManifest.xml"
+          "$tools/aapt2" link -I "$platform" --manifest "$demo/AndroidManifest.xml" -o "$apk"
+          for n in one two; do
+            keytool -genkeypair -keystore "$demo/$n.p12" -storetype PKCS12 -keyalg RSA -keysize 3072 -dname CN=Disposable -alias demo -storepass disposable -validity 365
+            TESOU_SIGNING_B64="disposable:$(base64 -w0 "$demo/$n.p12")"
+            if [[ "$n" == one ]]; then
+              TESOU_CERT_SHA256=$(keytool -exportcert -alias demo -keystore "$demo/$n.p12" -storepass disposable | sha256sum | cut -d' ' -f1)
+              bash scripts/sign-android.sh "$apk" "$demo/a.apk"
+              bash scripts/sign-android.sh "$apk" "$demo/b.apk"
+            elif bash scripts/sign-android.sh "$apk" "$demo/rejected.apk"; then
+              exit 1
+            fi
+          done
+          test ! -f "$demo/rejected.apk"
+
+  windows-signing-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      - name: Verify that Java can read a disposable Windows signing key
+        shell: powershell
+        run: ./scripts/Prepare-TesOu.ps1 -SelfTest
+      - name: Test cancellation and package Windows helper
+        shell: powershell
+        run: |
+          'N' | cmd.exe /d /c scripts\TesOu.cmd
+          if ($LASTEXITCODE -ne 0) { throw 'Cancel failed' }
+          if (Test-Path "$env:LOCALAPPDATA/TesOu-Signature") { throw 'Unexpected key creation' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TesOu-Windows
+          path: |
+            scripts/TesOu.cmd
+            scripts/Prepare-TesOu.ps1
+            scripts/LIRE-MOI.txt
+          if-no-files-found: error
+
+  release-smoke:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build and sign two release APKs with one temporary key
+        run: |
+          git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+          flutter create --platforms=android --org fr.tesou .
+          rm -f test/widget_test.dart
+          flutter pub get
+          keytool -genkeypair -keystore "$RUNNER_TEMP/demo.p12" -storetype PKCS12 -keyalg RSA -dname CN=Disposable -alias demo -storepass disposable -validity 365
+          export TESOU_SIGNING_B64="disposable:$(base64 -w0 "$RUNNER_TEMP/demo.p12")"
+          export TESOU_CERT_SHA256="$(keytool -exportcert -alias demo -keystore "$RUNNER_TEMP/demo.p12" -storepass disposable | sha256sum | cut -d' ' -f1)"
+          for n in 1001 1002; do
+            flutter build apk --release --build-number="$n"
+            bash scripts/sign-android.sh build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/release-$n.apk"
+            bash scripts/check-release.sh "$RUNNER_TEMP/release-$n.apk" "$n"
+            if bash scripts/check-release.sh "$RUNNER_TEMP/release-$n.apk" 999; then
+              echo 'Wrong version accepted' >&2
+              exit 1
+            fi
+          done
+          flutter build appbundle --release --build-number=1003
+          bash scripts/sign-bundle.sh build/app/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/demo.aab"
+          unset TESOU_SIGNING_B64
+          bash scripts/bundletool.sh "$RUNNER_TEMP/demo.aab"
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: bash scripts/test-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TesOu-offline-screens
+          path: ${{ runner.temp }}/tesou-*.png
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,54 @@
+name: TesOu Android signed
+env:
+  FLUTTER_SUPPRESS_ANALYTICS: 'true'
+  DASH__SUPPRESS_ANALYTICS: 'true'
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - name: Build and test
+        run: |
+          git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+          flutter create --platforms=android --org fr.tesou .
+          rm -f test/widget_test.dart
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build apk --release --build-number="$((1000 + GITHUB_RUN_NUMBER))"
+          flutter build appbundle --release --build-number="$((1000 + GITHUB_RUN_NUMBER))"
+      - name: Sign and verify
+        env:
+          TESOU_SIGNING_B64: ${{ secrets.TESOU_SIGNING_B64 }}
+          TESOU_CERT_SHA256: ${{ vars.TESOU_CERT_SHA256 }}
+        run: |
+          bash scripts/sign-android.sh build/app/outputs/flutter-apk/app-release.apk TesOu.apk
+          bash scripts/sign-bundle.sh build/app/outputs/bundle/release/app-release.aab TesOu.aab
+      - name: Validate release and generate checksum
+        run: |
+          bash scripts/check-release.sh TesOu.apk "$((1000 + GITHUB_RUN_NUMBER))"
+          bash scripts/bundletool.sh TesOu.aab
+          sha256sum TesOu.aab > TesOu.aab.sha256
+          sha256sum --check TesOu.aab.sha256
+          sha256sum TesOu.apk > TesOu.apk.sha256
+          sha256sum --check TesOu.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TesOu-signed
+          path: |
+            TesOu.apk
+            TesOu.apk.sha256
+            TesOu.aab
+            TesOu.aab.sha256
+          if-no-files-found: error

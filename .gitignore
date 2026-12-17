@@ -18,3 +18,16 @@ android/.gradle/
 android/local.properties
 android/key.properties
 *.jks
+
+# Local Android signing material
+*.p12
+*.pfx
+*.keystore
+*.dpapi
+
+# Supabase CLI local cache
+/supabase/.temp/
+
+# Python validation tools
+__pycache__/
+*.py[cod]
