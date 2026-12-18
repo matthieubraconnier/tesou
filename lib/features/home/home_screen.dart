@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:tesou/features/home/invitations.dart';
 import 'package:tesou/features/home/notifications.dart';
 import 'package:tesou/features/home/temporary_point.dart';
 import 'package:tesou/features/home/recovery.dart';
@@ -161,12 +162,21 @@ class TesouIdentity {
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.identity, this.points, this.pushDevice});
+  const HomeScreen({
+    super.key,
+    this.identity,
+    this.points,
+    this.pushDevice,
+    this.invitationLinks,
+    this.initialInvitation,
+    this.invitations,
+  });
   final TemporaryPoint? points;
   final PushDevice? pushDevice;
-
   final TesouIdentity? identity;
-
+  final Stream<Uri>? invitationLinks;
+  final Uri? initialInvitation;
+  final Invitations? invitations;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -456,6 +466,11 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _error;
 
   late final _identity = widget.identity ?? TesouIdentity();
+  late final _invitations = widget.invitations ??
+      Invitations(ensureProfile: _identity.loadCode);
+  StreamSubscription<Uri>? _invitationSubscription;
+  String? _pendingInvitation;
+  String? _openInvitation;
   bool _connecting = false;
 
   @override
@@ -466,14 +481,61 @@ class _HomeScreenState extends State<HomeScreen> {
       onResume: _start,
     );
     _prepareIdentity();
+    _invitationSubscription = widget.invitationLinks?.listen(
+      _receiveInvitation,
+      onError: (Object _) {},
+    );
+    if (widget.initialInvitation case final link?) _receiveInvitation(link);
   }
 
   @override
   void dispose() {
     _clock?.cancel();
+    unawaited(_invitationSubscription?.cancel());
     _lifecycle.dispose();
     _codeController.dispose();
     super.dispose();
+  }
+
+  void _receiveInvitation(Uri link) {
+    final token = invitationToken(link);
+    if (token == null || token == _openInvitation) return;
+    _pendingInvitation = token;
+    // A cold-start link can arrive before the first Navigator frame.
+    scheduleMicrotask(() {
+      if (mounted) unawaited(_showInvitation());
+    });
+  }
+
+  Future<void> _showInvitation() async {
+    final token = _pendingInvitation;
+    if (token == null || _openInvitation != null) return;
+    _pendingInvitation = null;
+    _openInvitation = token;
+    try {
+      final accepted = await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => AcceptInvitationPage(
+          invitations: _invitations,
+          token: token,
+        ),
+      ));
+      if (mounted && accepted == true) {
+        _navigate(1);
+        unawaited(_refresh());
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Proche associé avec succès.'),
+        ));
+      }
+    } finally {
+      _openInvitation = null;
+      if (mounted && _pendingInvitation != null) unawaited(_showInvitation());
+    }
+  }
+
+  void _inviteContact() {
+    Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => InviteContactPage(invitations: _invitations),
+    ));
   }
 
   Future<void> _prepareIdentity() async {
@@ -1090,7 +1152,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (_tab == 0 && _pairingCode != null && _hasInbox) ...[
                   if (_contacts.isEmpty)
                     FilledButton.icon(
-                      onPressed: () => _navigate(1),
+                      onPressed: _offline ? null : _inviteContact,
                       icon: const Icon(Icons.person_add_alt_1_rounded),
                       label: const Text('Ajouter mon premier proche'),
                     )
@@ -1185,6 +1247,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   Text(_error!),
                   TextButton(onPressed: _prepareIdentity, child: const Text('Réessayer')),
                 ] else if (_tab == 1 && _hasInbox) ...[
+                  FilledButton.icon(
+                    onPressed: _offline || _connecting ? null : _inviteContact,
+                    icon: const Icon(Icons.person_add_alt_1_rounded),
+                    label: const Text('Inviter un proche'),
+                  ),
+                  const SizedBox(height: 8),
                   if (_contacts.isNotEmpty) ...[
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
@@ -1230,35 +1298,53 @@ class _HomeScreenState extends State<HomeScreen> {
                       ]),
                     ),
                   const SizedBox(height: 10),
-                  Container(
-                    decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(18)),
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    const Text('Associer un proche', style: TextStyle(color: Color(0xFFFFCF68), fontSize: 20, fontWeight: FontWeight.w900)),
-                    const SizedBox(height: 8),
-                    const Text('Partage ce code uniquement avec le proche à ajouter.', style: TextStyle(color: Colors.white)),
-                    const SizedBox(height: 4),
-                    if (_confirmCode)
-                      const Text('Vérification du code de partage…', style: TextStyle(color: Colors.white))
-                    else
-                      SelectableText(_pairingCode ?? '—', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 3)),
-                    const SizedBox(height: 14),
-                    TextField(enabled: !_connecting, controller: _codeController, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(
-                      filled: true, fillColor: Color(0xFFFFF9F2), floatingLabelBehavior: FloatingLabelBehavior.never,
-                      labelText: 'Code d’un proche', border: OutlineInputBorder())),
-                    const SizedBox(height: 10),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 50), backgroundColor: const Color(0xFFBC1723),
-                        foregroundColor: Colors.white, disabledForegroundColor: Colors.white70,
-                        disabledBackgroundColor: Colors.white12,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                      onPressed: _connecting ? null : _connectByCode,
-                      icon: const Icon(Icons.person_add_alt_1_rounded),
-                      label: const Text('Associer ce proche', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                    ),
-                  ])),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: const Text('Utiliser un code de partage'),
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(18)),
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text('Associer un proche', style: TextStyle(color: Color(0xFFFFCF68), fontSize: 20, fontWeight: FontWeight.w900)),
+                            const SizedBox(height: 8),
+                            const Text('Partage ce code uniquement avec le proche à ajouter.', style: TextStyle(color: Colors.white)),
+                            const SizedBox(height: 4),
+                            if (_confirmCode)
+                              const Text('Vérification du code de partage…', style: TextStyle(color: Colors.white))
+                            else
+                              SelectableText(_pairingCode ?? '—', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 3)),
+                            const SizedBox(height: 14),
+                            TextField(
+                              enabled: !_connecting,
+                              controller: _codeController,
+                              textCapitalization: TextCapitalization.characters,
+                              decoration: const InputDecoration(
+                                filled: true,
+                                fillColor: Color(0xFFFFF9F2),
+                                floatingLabelBehavior: FloatingLabelBehavior.never,
+                                labelText: 'Code d’un proche',
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 50), backgroundColor: const Color(0xFFBC1723),
+                                foregroundColor: Colors.white, disabledForegroundColor: Colors.white70,
+                                disabledBackgroundColor: Colors.white12,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                              onPressed: _connecting ? null : _connectByCode,
+                              icon: const Icon(Icons.person_add_alt_1_rounded),
+                              label: const Text('Associer ce proche', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
                 if (_tab != 2) SizedBox(height: _tab == 0 ? 12 : 20),
                 if (supportsPush && _pairingCode != null && (widget.identity == null || widget.pushDevice != null))

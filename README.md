@@ -8,7 +8,7 @@ volontaire et respectueux de la vie privée.
 
 ## État du projet
 
-La version 0.30.2 en cours de test utilise Supabase pour créer une identité
+La version 0.31.0 utilise Supabase pour créer une identité
 anonyme sur chaque installation et associer deux proches par code.
 La connexion nécessite le service TesOu, la table `profiles` et la fonction
 `connect_by_code`. Les tests Flutter utilisent une identité simulée.
@@ -337,3 +337,11 @@ Pillow, sans dépendance supplémentaire dans l’application Flutter.
 
 Le changement d’icône sera visible après installation d’une nouvelle version.
 La signature durable reste nécessaire pour préparer les mises à jour privées.
+
+## Version 0.31.0
+
+Dans **Proches → Inviter un proche**, partager un lien ou afficher son QR code.
+L’invitation est valable 24 h et le duo apparaît après l’acceptation.
+Appliquer la migration `duo_invitations` et servir `invitations-web/` sur
+`tesou-invitations.vercel.app` avant la recette Android. Le fichier
+`assetlinks.json` contient l’empreinte publique du certificat durable.

@@ -28,6 +28,20 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 if (call.method == "choose") portraits.choose(result) else result.notImplemented()
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tesou/invitations")
+            .setMethodCallHandler { call, result ->
+                val message = call.arguments as? String
+                if (call.method != "share" || message.isNullOrBlank()) {
+                    result.notImplemented()
+                } else {
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, message)
+                    }
+                    startActivity(Intent.createChooser(share, null))
+                    result.success(null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tesou/privacy")
             .setMethodCallHandler { call, result ->
                 if (call.method != "protectRecovery" || call.arguments !is Boolean) {

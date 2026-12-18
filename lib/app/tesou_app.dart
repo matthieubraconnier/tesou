@@ -3,7 +3,10 @@ import 'package:tesou/app/theme/tesou_theme.dart';
 import 'package:tesou/features/home/home_screen.dart';
 
 class TesouApp extends StatelessWidget {
-  const TesouApp({super.key});
+  const TesouApp({super.key, this.invitationLinks, this.initialInvitation});
+
+  final Stream<Uri>? invitationLinks;
+  final Uri? initialInvitation;
 
   @override
   Widget build(BuildContext context) {
@@ -11,7 +14,10 @@ class TesouApp extends StatelessWidget {
       title: 'T’es où ? Je suis là !',
       debugShowCheckedModeBanner: false,
       theme: TesouTheme.light,
-      home: const HomeScreen(),
+      home: HomeScreen(
+        invitationLinks: invitationLinks,
+        initialInvitation: initialInvitation,
+      ),
     );
   }
 }
