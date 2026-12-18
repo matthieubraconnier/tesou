@@ -394,6 +394,7 @@ void main() {
     expect(identity.removed, ['abcdef12']);
     expect(find.text('Duo ABCDEF12'), findsNothing);
     expect(find.text('Duo ABCDEF34'), findsOneWidget);
+    await tap(tester, 'Utiliser un code de partage');
     expect(find.text('NEWCODE'), findsOneWidget);
     expect(identity.sent, isEmpty);
   });
@@ -701,6 +702,7 @@ void main() {
   testWidgets('affiche le code et associe un proche', (tester) async {
     await open(tester);
     await tap(tester, 'Proches');
+    await tap(tester, 'Utiliser un code de partage');
     expect(find.byWidgetPredicate((w) => w is SelectableText && w.data == 'ABC123'), findsOneWidget);
     await tap(tester, 'Associer ce proche');
     expect(identity.requests, isEmpty);
@@ -716,6 +718,7 @@ void main() {
   testWidgets('garde le code en cas de refus', (tester) async {
     await open(tester);
     await tap(tester, 'Proches');
+    await tap(tester, 'Utiliser un code de partage');
     await tester.ensureVisible(find.byType(TextField));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'INCONNU');
@@ -760,7 +763,7 @@ void main() {
     identity.offline = false;
     await tap(tester, 'Réessayer');
     await tap(tester, 'Proches');
-    expect(find.text('Associer ce proche'), findsOneWidget);
+    expect(find.text('Inviter un proche'), findsOneWidget);
   });
 
   testWidgets('sur petit écran les réglages séparent code privé et association', (tester) async {
@@ -777,7 +780,8 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, 'Proches');
     expect(find.text('Code de secours'), findsNothing);
-    expect(find.text('Associer un proche'), findsOneWidget);
+    expect(find.text('Inviter un proche'), findsOneWidget);
+    expect(find.text('Utiliser un code de partage'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tap(tester, 'Réglages');
     expect(find.byType(SelectableText), findsNothing);

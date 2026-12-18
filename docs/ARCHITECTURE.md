@@ -29,6 +29,8 @@ tests injectent une identité et, si nécessaire, des services simulés.
 | `firebase_core`, `firebase_messaging` | Notifications Android facultatives. |
 | `geolocator` | Lecture unique d’une position après action volontaire. |
 | `url_launcher` | Ouverture explicite du point dans une carte externe. |
+| `app_links` | Réception d’un lien d’invitation au démarrage ou quand TesOu est ouvert. |
+| `qr_flutter` | Dessin du QR code dans TesOu, à partir du même lien que le partage. |
 
 Le sélecteur de portraits Android utilise le canal natif `tesou/portrait`.
 Il renvoie une vignette JPEG réencodée, sans conserver l’original. Les autres
@@ -48,6 +50,13 @@ serveur et une tâche planifiée nettoie les lignes expirées.
 `supabase/functions/notify-here/` envoie les alertes génériques à partir d’un
 signe enregistré. Un échec de notification ne doit pas réémettre le signe.
 Les secrets serveur et de signature ne sont jamais intégrés à l’application.
+
+Les invitations de duo contiennent une valeur aléatoire dans le fragment du
+lien et le serveur ne stocke que son empreinte. La page web ne lit pas ce
+fragment. L’acceptation vérifie l’expiration, lie l’invitation à un seul
+destinataire et utilise le parcours d’association existant dans la même
+transaction. Le renouvellement du code de partage invalide les invitations
+précédentes du profil.
 
 ## Vérification
 

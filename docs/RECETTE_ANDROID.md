@@ -116,6 +116,29 @@ durable**, sans désinstallation. Vérifier le code de partage, les duos, les ch
 locaux et la réception des alertes après mise à jour. Le fichier témoin conservé
 sur émulateur ne suffit pas à valider ces données applicatives réelles.
 
+## Invitations par lien et QR code
+
+Utiliser deux profils de test et la même version Android signée sur les deux
+téléphones. Appliquer la migration d’invitations avant l’essai. L’hôte
+`tesou-invitations.vercel.app` doit servir la page de repli et
+`/.well-known/assetlinks.json` avec le certificat de la version testée.
+
+1. Sur A, ouvrir **Proches → Inviter un proche**, saisir un prénom et envoyer
+   le lien à B. Ouvrir le lien depuis le message sur B, TesOu fermé. Vérifier
+   le prénom affiché et fermer l’invitation. Aucun duo ne doit apparaître.
+2. Rouvrir le même lien sur B avec TesOu déjà ouvert. Accepter et vérifier le
+   même numéro de duo sur les deux téléphones. Envoyer un signe dans chaque
+   sens, dont un avec l’écran du destinataire verrouillé.
+3. Créer une autre invitation. Afficher son QR code, le scanner avec
+   l’appareil photo du deuxième téléphone et vérifier que l’écran
+   d’acceptation s’ouvre. Un duo déjà présent ne doit pas être dupliqué.
+4. Depuis un appareil de test dépourvu de TesOu, ouvrir un lien et vérifier
+   les instructions d’installation et de reprise. Après installation,
+   rouvrir l’invitation depuis le message d’origine.
+5. Vérifier que l’appareil qui émet une invitation ne peut pas se l’appliquer
+   lui-même. Les tests SQL contrôlent aussi l’expiration, l’usage unique et
+   la reprise après une réponse perdue.
+
 ## Critères de passage à la suite
 
 Les fonctions d’échange, les notifications, le consentement au partage et sa fin,
